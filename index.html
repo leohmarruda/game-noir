@@ -8,16 +8,19 @@
   html,body{margin:0;height:100%;background:#05070a;overflow:hidden}
   body{display:flex;align-items:center;justify-content:center}
   canvas{background:#000;box-shadow:0 0 60px #000;cursor:default;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-  #fs{position:fixed;top:8px;right:8px;width:34px;height:34px;padding:0;border:1px solid rgba(160,200,180,.45);border-radius:6px;background:rgba(8,14,12,.55);color:#bcd8c8;cursor:pointer;opacity:.6;display:flex;align-items:center;justify-content:center}
+  #fs{position:fixed;bottom:8px;right:8px;width:34px;height:34px;padding:0;border:1px solid rgba(160,200,180,.45);border-radius:6px;background:rgba(8,14,12,.55);color:#bcd8c8;cursor:pointer;opacity:.6;display:flex;align-items:center;justify-content:center}
   #fs:hover{opacity:1;background:rgba(20,40,32,.8)}
   #fs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   #credit{position:fixed;bottom:6px;left:0;right:0;text-align:center;font:12px Georgia,serif;color:#9fb0a8;opacity:.75;pointer-events:none;text-shadow:0 0 4px #000}
   #credit a{color:#bcd8c8;pointer-events:auto}
+  #turn{display:none;position:fixed;top:14px;left:50%;transform:translateX(-50%);padding:8px 14px;border:1px solid rgba(160,200,180,.45);border-radius:6px;background:rgba(8,14,12,.75);color:#d8e8de;font:14px Georgia,serif;text-align:center;pointer-events:none;max-width:80vw}
+  @media (orientation:portrait) and (pointer:coarse){#turn.on{display:block}}
 </style>
 </head>
 <body>
 <canvas id="c" width="1280" height="720"></canvas>
 <button id="fs" title="Full screen" aria-label="Toggle full screen"><svg viewBox="0 0 24 24"><path id="fsi" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+<div id="turn">📱↻ Best played with your phone turned sideways</div>
 <div id="credit">by Leo H. M. Arruda, 2026 · <a href="https://leohmarruda.dev" target="_blank" rel="noopener">leohmarruda.dev</a></div>
 <script>
 "use strict";
@@ -76,12 +79,18 @@ function glow(x, y, r, col, a) {
 let AC = null;
 function ac() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); startRain(AC); } catch (e) { } } return AC; }
 function startRain(a) {   // soft looping rain bed: filtered noise, very low volume
-  const n = a.sampleRate * 4, b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0);
-  let l = 0; for (let i = 0; i < n; i++) { l = l * .6 + (Math.random() * 2 - 1) * .4; d[i] = l; }
+  const n = a.sampleRate * 14, b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0);
+  let l = 0, e = 1, et = 1, drop = 0;   // slowly wandering intensity + sparse droplet ticks, so it never sounds like a flat hiss
+  for (let i = 0; i < n; i++) {
+    if (i % 4000 === 0) et = .85 + Math.random() * .3; e += (et - e) * .0004;
+    if (Math.random() < .00015) drop = .3 + Math.random() * .4; drop *= .9;
+    l = l * .6 + (Math.random() * 2 - 1) * .4; d[i] = l * e + (Math.random() * 2 - 1) * drop;
+  }
+  for (let i = 0; i < 2000; i++) { const k = i / 2000; d[i] *= k; d[n - 1 - i] *= k; }   // soften the loop seam
   const s = a.createBufferSource(); s.buffer = b; s.loop = true;
-  const hp = a.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 500;
-  const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3500;
-  const v = a.createGain(); v.gain.value = 0; v.gain.linearRampToValueAtTime(.07, a.currentTime + 3);
+  const hp = a.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 350;
+  const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400;
+  const v = a.createGain(); v.gain.value = 0; v.gain.linearRampToValueAtTime(.032, a.currentTime + 3);
   s.connect(hp); hp.connect(lp); lp.connect(v); v.connect(a.destination); s.start();
 }
 function noise(dur, vol, f0, f1) {
@@ -133,12 +142,13 @@ function vignette(a) {
 
 /* ---------- global game state ---------- */
 const GS = { clues: new Set(), trust: 0, shots: 0, hits: 0, kills: 0, turns: 0 };
-const credit = document.getElementById('credit');
+const TOUCH = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;   // hide keyboard hints on touch devices
+const credit = document.getElementById('credit'), turn = document.getElementById('turn');
 let scene = null, T = 0, shake = 0;
 const mouse = { x: 0, y: 0 };
 const flashMsg = { s: '', t: 0 };
 function toast(s) { flashMsg.s = s; flashMsg.t = 2.6; }
-function go(name, ...a) { CB.gen++; scene = SC[name]; scene.name = name; credit.style.display = name === 'title' ? '' : 'none'; if (scene.enter) scene.enter(...a); }
+function go(name, ...a) { CB.gen++; scene = SC[name]; scene.name = name; credit.style.display = name === 'title' ? '' : 'none'; turn.classList.toggle('on', name === 'title'); if (scene.enter) scene.enter(...a); }
 
 /* ---------- people & faces ---------- */
 /* 8 facing directions on screen: 0=E 1=SE 2=S(toward camera) 3=SW 4=W 5=NW 6=N(away) 7=NE.
@@ -256,10 +266,10 @@ function wallArt(axis, u, c, wpx, top, fn) {
 const BASE_PROPS = [
   { k: 'counter', x: 7, y: 0, w: 5, d: 2, blk: 1 },
   { k: 'booth', x: 1, y: 0, w: 4, d: 2, blk: 1, z: 1.5 }, { k: 'btable', x: 2, y: 1.1, z: 4.6 },
-  { k: 'table', x: 4, y: 6, blk: 1 }, { k: 'table', x: 1, y: 4, blk: 1 }, { k: 'table', x: 8, y: 6, blk: 1 },
+  { k: 'table', x: 4, y: 6, blk: 1 }, { k: 'table', x: 1, y: 4, blk: 1 }, { k: 'table', x: 7, y: 6, blk: 1 },
   { k: 'table', x: 10, y: 4, blk: 1 }, { k: 'table', x: 2, y: 8, blk: 1 },
   { k: 'chair', x: 3, y: 6, d: 'w' }, { k: 'chair', x: 4, y: 7, d: 's' }, { k: 'chair', x: 1, y: 3, d: 'n' }, { k: 'chair', x: 1, y: 5, d: 's' },
-  { k: 'chair', x: 7, y: 6, d: 'w' }, { k: 'chair', x: 9, y: 6, d: 'e' }, { k: 'chair', x: 9, y: 4, d: 'w' }, { k: 'chair', x: 11, y: 4, d: 'e' },
+  { k: 'chair', x: 6, y: 6, d: 'w' }, { k: 'chair', x: 8, y: 6, d: 'e' }, { k: 'chair', x: 9, y: 4, d: 'w' }, { k: 'chair', x: 11, y: 4, d: 'e' },
   { k: 'chair', x: 1, y: 8, d: 'w' }, { k: 'chair', x: 3, y: 8, d: 'e' },
   { k: 'couch', x: 10, y: 7, w: 2, d: 1, z: 18 },
   { k: 'plant', x: 0, y: 2, blk: 1 }, { k: 'plant', x: 0, y: 6, blk: 1 }, { k: 'bin', x: 7, y: 8, blk: 1 },
@@ -393,7 +403,7 @@ function wallW(cracked) {   // wall along x = 0: brick base + big glass windows 
   g.strokeStyle = '#0c1410'; g.lineWidth = 5;
   for (let j = 0; j <= GH; j += 1.5) { const a = up(0, j, 34), b = up(0, j, WALL); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
   poly([up(0, 0, WALL), up(0, GH, WALL), up(0, GH, WALL - 14), up(0, 0, WALL - 14)], '#143023');
-  wallArt('y', 3.7, 0, 120, 62, () => { g.shadowColor = '#3dff9a'; g.shadowBlur = 14; txt(BRAND, 0, 0, 24, '#7dffbe', 'left', UI, 'bold'); txt('COFFEE', 8, 22, 16, '#7dffbe', 'left', UI, 'bold'); g.shadowBlur = 0; });
+  wallArt('y', 3.7, 0, 120, 62, () => { g.shadowColor = '#3dff9a'; g.shadowBlur = 14; txt(BRAND, 0, 0, 24, '#7dffbe', 'left', UI, 'bold'); txt('Café', 8, 22, 18, '#7dffbe', 'left', UI, 'italic bold'); g.shadowBlur = 0; });
   g.strokeStyle = 'rgba(160,200,240,.12)'; g.lineWidth = 1;
   for (let i = 0; i < 30; i++) { const j = hash(i, 4) * GH, a = up(0, j, 38 + hash(i, 5) * 60); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(a[0], a[1] + 20 + hash(i, 9) * 40); g.stroke(); }
   if (cracked) {
@@ -564,7 +574,7 @@ function drawMenu() {
   txt('GAME MENU', W / 2, 190, 40, '#8dffc6', 'center', UI, 'bold');
   MENU_ITEMS.forEach((m, i) => { const y = 230 + i * 62, hv = mouse.x > 490 && mouse.x < 790 && mouse.y > y && mouse.y < y + 50;
     rr(490, y, 300, 50, 6, hv ? 'rgba(30,50,40,.95)' : 'rgba(8,12,12,.9)', hv ? '#f2d48a' : 'rgba(140,200,170,.35)'); txt(m[0], W / 2, y + 32, 18, hv ? '#f2d48a' : '#e7eee9', 'center', UI, 'bold'); });
-  txt('Esc to close', W / 2, 570, 14, '#6a7a72', 'center', UI);
+  if (!TOUCH) txt('Esc to close', W / 2, 570, 14, '#6a7a72', 'center', UI);
 }
 function menuClick(x, y) {
   MENU_ITEMS.forEach((m, i) => { const yy = 230 + i * 62; if (x > 490 && x < 790 && y > yy && y < yy + 50) { snd.click(); if (!m[1]) MENU.open = false; else jump(m[1]); } });
@@ -586,11 +596,11 @@ SC.title = {
       txt('ACT ' + a[0], x, 430, 16, '#6fd4a0', 'center', UI, 'bold'); txt(a[1], x, 458, 24, '#e7eee9', 'center', SERIF); txt(a[2], x, 480, 13, '#8a9a92', 'center');
     });
     if (Math.sin(this.t * 4) > -.3) txt('CLICK  TO  BEGIN  —  or click an act to jump to it', W / 2, 580, 24, '#f2d48a', 'center', UI, 'bold');
-    txt('keys 1 · 2 · 3 also jump to an act', W / 2, 612, 14, '#6a7a72', 'center');
+    if (!TOUCH) txt('keys 1 · 2 · 3 also jump to an act', W / 2, 612, 14, '#6a7a72', 'center');
   },
   click(x, y) {
     for (let i = 0; i < 3; i++) { const cx = W / 2 - 330 + i * 330; if (x > cx - 140 && x < cx + 140 && y > 400 && y < 490) { snd.click(); jump(['cafe', 'combat', 'chase'][i]); return; } }
-    snd.click(); go('card', { title: 'MIDNIGHT', lines: ['Rain on the glass. The ' + BRAND + ' Coffee on the corner of Fifth and Vane is the only lit window on the block.', 'Somebody is selling the Calloway ledger tonight. A woman in green says she is the seller. Three men in the room say otherwise — they just haven\'t said it yet.', 'You are Detective Marlowe. Find out who is lying before your coffee goes cold.'], btn: 'TAKE THE TABLE', next: () => go('cafe') }); },
+    snd.click(); go('card', { title: 'MIDNIGHT', lines: ['Rain on the glass. The ' + BRAND + ' Café on the corner of Fifth and Vane is the only lit window on the block.', 'Somebody is selling the Calloway ledger tonight. A woman in green says she is the seller. Three men in the room say otherwise — they just haven\'t said it yet.', 'You are Detective Marlowe. Find out who is lying before your coffee goes cold.'], btn: 'TAKE THE TABLE', next: () => go('cafe') }); },
   key(k) { if (k === '1') go('cafe'); if (k === '2') { GS.trust = 1; go('combat'); } if (k === '3') { GS.trust = 1; go('chase'); } }
 };
 
@@ -622,12 +632,12 @@ const SPOTS = [
   { id: 'barista', n: 'Barista', x: 9.5, y: .6, h: 52, clue: '"The lady in green? Third time in tonight. Never orders. She watches the door, and she\'s been checking the booth like it owes her money."' },
   { id: 'couple', n: 'Couple at the window', x: 1.5, y: 4.5, h: 52, clue: null, nothing: 'Arguing about rent. Not a gun between them. Nothing here.' },
   { id: 'reader', n: 'Woman with the novel', x: 10.5, y: 7.5, h: 40, clue: null, nothing: 'She\'s on page 40 of the same chapter she was on at nine. Bored, not dangerous.' },
-  { id: 'leila', n: 'Woman in the green coat', x: 6.5, y: 6.5, h: 56, leila: true },
+  { id: 'leila', n: 'Woman in the green coat', x: 8.5, y: 6.5, h: 44, leila: true },
 ];
 SC.cafe = {
   enter() {
     showCovers = false; this.hover = null; this.t = 0; GS.clues = new Set();
-    this.msg = 'Rain taps the glass. Everyone is a suspect. Walk with WASD + QEZX (or arrows) or RIGHT-CLICK, rotate the view with [ ] , then click people and objects to examine them.';
+    this.msg = TOUCH ? 'Rain taps the glass. Everyone is a suspect. Tap the floor to walk, tap the compass rose to rotate the view, then tap people and objects to examine them.' : 'Rain taps the glass. Everyone is a suspect. Walk with WASD + QEZX (or arrows) or RIGHT-CLICK, rotate the view by clicking the compass rose (or with [ ]), then click people and objects to examine them.';
     CB.units = [[8, 2], [9, 2], [1, 3], [1, 5], [10, 7], [6, 6], [9, 0], [10, 0]].map(([x, y]) => ({ alive: true, x, y }));
     this.P = { x: 2, y: 6, rx: 2, ry: 6, dir: 0, alive: true }; this.moving = false; this.calc();
   },
@@ -659,7 +669,7 @@ SC.cafe = {
     ents.push({ z: dep(1.5, 3.5), fn: () => person(sx(1.5, 3.5), sy(1.5, 3.5), { coat: '#6a3a5a', hair: '#3a2417', sit: true, seat: 14, dir: 3 }) });
     ents.push({ z: dep(1.5, 5.5), fn: () => person(sx(1.5, 5.5), sy(1.5, 5.5), { coat: '#2d5a78', hair: '#222', sit: true, seat: 14, dir: 7 }) });
     ents.push({ z: dep(10.5, 7.5), fn: () => person(sx(10.5, 7.5), sy(10.5, 7.5), { coat: '#7a2a2a', hair: '#5a3a22', sit: true, seat: 20, dir: 3 }) });
-    ents.push({ z: dep(6.5, 6.5), fn: () => person(sx(6.5, 6.5), sy(6.5, 6.5), { ...LOOKS.leila, smoke: true, gun: false, dir: 5 }) });
+    ents.push({ z: dep(8.5, 6.5), fn: () => person(sx(8.5, 6.5), sy(8.5, 6.5), { ...LOOKS.leila, smoke: true, gun: false, sit: true, seat: 14, dir: 5 }) });   // seated across the table from the empty chair at (6,6)
     ents.push({ out: true, z: dep(-2, 5.2), fn: () => person(sx(-2.2, 5.2), sy(-2.2, 5.2), { coat: '#262a30', hat: '#101216', long: true, phone: true, smoke: false, dir: 1 }) });
     ents.push({ z: dep(7.5, 7.4), fn: () => { const cx = sx(7.5, 7.4), cy = sy(7.5, 7.4); g.fillStyle = '#4a2f18'; g.fillRect(cx - 14, cy - 12, 28, 12); g.fillStyle = '#6a4424'; g.fillRect(cx - 14, cy - 12, 28, 3); g.fillStyle = '#c9a84a'; g.fillRect(cx - 2, cy - 9, 4, 3); } });
     const tl = tileAt(mouse.x, mouse.y), me = this;
@@ -702,7 +712,7 @@ SC.cafe = {
     if (x > 1080 && x < 1256 && y > 24 && y < 68) { MENU.open = true; return; }
     if (!this.hover) { const t = tileAt(x, y), r = this.reach && this.reach.get(t.x + ',' + t.y); if (r && r.path.length) this.walk(r.path); return; }
     const s = this.hover; snd.select(); const P = this.P;
-    if (Math.hypot(P.x + .5 - s.x, P.y + .5 - s.y) > (s.leila ? 3.6 : 5.2)) { this.msg = 'MARLOWE: "Too far to make out. Walk closer." (WASD/QEZX or right-click)'; return; }
+    if (Math.hypot(P.x + .5 - s.x, P.y + .5 - s.y) > (s.leila ? 3.6 : 5.2)) { this.msg = 'MARLOWE: "Too far to make out. Walk closer." ' + (TOUCH ? '' : ' (WASD/QEZX or right-click)'); return; }
     if (s.leila) {
       if (this.clueCount < 3) { this.msg = 'MARLOWE: "Not yet. I want a read on the room before I sit across from her." (' + this.clueCount + '/3 leads)'; return; }
       go('dialogue'); return;
@@ -754,7 +764,7 @@ SC.dialogue = {
     for (let i = 0; i < 3; i++) { g.fillStyle = '#1b2220'; g.fillRect(1000 + i * 90, 110, 70, 90); g.fillStyle = 'rgba(230,230,210,.5)'; for (let j = 0; j < 4; j++)g.fillRect(1008 + i * 90, 124 + j * 16, 30 + j * 4, 2); }
     // window w/ rain
     g.fillStyle = '#10202c'; g.fillRect(0, 0, 330, 560); g.fillStyle = '#0a0f15'; g.fillRect(0, 0, 330, 20);
-    g.save(); g.shadowColor = '#3dff9a'; g.shadowBlur = 18; txt('GREENLINE', 70, 250, 34, '#7dffbe', 'left', UI, 'bold'); g.restore();
+    g.save(); g.shadowColor = '#3dff9a'; g.shadowBlur = 18; txt('GREENLINE', 70, 250, 34, '#7dffbe', 'left', UI, 'bold'); txt('Café', 84, 280, 26, '#7dffbe', 'left', UI, 'italic bold'); g.restore();
     for (let i = 0; i < 9; i++) { glow(350 + i * 120, 130 + (i % 2) * 8, 110, 'rgba(255,190,100,A)', .22); g.fillStyle = '#16181a'; g.beginPath(); g.moveTo(350 + i * 120 - 30, 160); g.quadraticCurveTo(350 + i * 120, 90, 350 + i * 120 + 30, 160); g.fill(); }
     g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 0, W, H);
     // ---- Leila: proportions measured from concept image 3 (units are reference pixels, origin = centre of the face) ----
@@ -868,8 +878,14 @@ SC.dialogue = {
     g.fillStyle = '#f2ecd8'; poly([[320, 600], [560, 590], [600, 690], [300, 700]], '#e8e0c6'); poly([[560, 590], [790, 600], [800, 700], [600, 690]], '#efe8d0');
     g.strokeStyle = 'rgba(60,50,30,.5)'; g.lineWidth = 1; for (let i = 0; i < 8; i++) { g.beginPath(); g.moveTo(335 + i * 4, 612 + i * 10); g.lineTo(540 + i * 3, 606 + i * 10); g.stroke(); g.beginPath(); g.moveTo(610 + i * 3, 606 + i * 10); g.lineTo(780 + i * 2, 612 + i * 10); g.stroke(); }
     g.fillStyle = '#888'; g.fillRect(660, 598, 60, 56); g.fillStyle = '#1a1a1a'; g.fillRect(666, 604, 48, 44);
-    g.strokeStyle = '#b8892a'; g.lineWidth = 6; g.beginPath(); g.arc(420, 560, 26, 0, 7); g.stroke(); g.lineWidth = 8; g.beginPath(); g.moveTo(438, 580); g.lineTo(470, 620); g.stroke();
-    g.fillStyle = '#d8d8cc'; ell(980, 555, 26, 10); g.fillStyle = '#3a3a3a'; ell(980, 556, 20, 7);
+    // magnifying glass lying flat on the notebook beside the detective's left hand: foreshortened lens, handle pointing back toward the hand
+    g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(372, 590, 27, 15, -.12, 0, 7); g.fill();
+    g.lineCap = 'round'; g.strokeStyle = 'rgba(0,0,0,.3)'; g.lineWidth = 9; g.beginPath(); g.moveTo(350, 596); g.lineTo(308, 624); g.stroke();
+    g.strokeStyle = '#6b4a14'; g.lineWidth = 8; g.beginPath(); g.moveTo(350, 590); g.lineTo(308, 617); g.stroke();
+    g.fillStyle = 'rgba(190,225,235,.18)'; g.beginPath(); g.ellipse(368, 582, 27, 15, -.12, 0, 7); g.fill();
+    g.strokeStyle = '#b8892a'; g.lineWidth = 5; g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.beginPath(); g.ellipse(368, 582, 19, 9, -.12, 3.5, 4.6); g.stroke(); g.lineCap = 'butt';
+    
     // Leila's left forearm and gloved hand resting on the notebook
     { g.save(); g.translate(cx, cy); g.scale(K, K); g.scale(.68, 1);
       limb([[-192, 292], [-142, 316], [-96, 334]], [62, 50, 38], [.4, .72]);
@@ -883,7 +899,7 @@ SC.dialogue = {
     const finger = (x, y, ang, len, w) => {
       g.save(); g.translate(x, y); g.rotate(ang);
       g.fillStyle = skinH(0, -w / 2, 0, w / 2); g.strokeStyle = 'rgba(90,50,32,.4)'; g.lineWidth = 1;
-      g.beginPath(); g.roundRect(0, -w / 2, len, w, w / 2); g.fill(); g.stroke();
+      g.beginPath(); g.roundRect(0, -w / 2, len, w, w / 2); g.fill();
       g.fillStyle = 'rgba(255,238,220,.55)'; g.beginPath(); g.ellipse(len - w * .55, 0, w * .3, w * .24, 0, 0, 7); g.fill(); g.restore();
     };
     const sleeve = (len) => { const q = g.createLinearGradient(0, -46, 0, 46); q.addColorStop(0, '#7a8558'); q.addColorStop(1, '#4b5436');
@@ -893,26 +909,24 @@ SC.dialogue = {
     g.save(); g.translate(228, 628); g.rotate(-.5);
     sleeve(430);
     g.fillStyle = skinH(0, -26, 0, 26); g.strokeStyle = 'rgba(90,50,32,.4)'; g.lineWidth = 1;
-    g.beginPath(); g.moveTo(0, -27); g.quadraticCurveTo(30, -31, 58, -25); g.lineTo(58, 25); g.quadraticCurveTo(30, 31, 0, 27); g.closePath(); g.fill(); g.stroke();
-    g.save(); g.translate(12, 24); g.rotate(.95); g.fillStyle = skinH(0, -7, 0, 7); g.beginPath(); g.roundRect(0, -7.5, 38, 15, 7.5); g.fill(); g.stroke(); g.restore();
+    g.beginPath(); g.moveTo(0, -27); g.quadraticCurveTo(30, -31, 58, -25); g.lineTo(58, 25); g.quadraticCurveTo(30, 31, 0, 27); g.closePath(); g.fill();
+    g.save(); g.translate(12, 24); g.rotate(.95); g.fillStyle = skinH(0, -7, 0, 7); g.beginPath(); g.roundRect(0, -7.5, 38, 15, 7.5); g.fill(); g.restore();
     finger(54, -20, -.14, 52, 13); finger(56, -6.5, -.04, 60, 13.5); finger(56, 7, .05, 56, 13); finger(54, 20, .15, 44, 12);
     g.restore();
-    // coffee cup
+    // coffee cup (left on the table, no hand)
+    g.save(); g.translate(-120, 16);
     g.fillStyle = '#f2efe6'; g.beginPath(); g.moveTo(1008, 462); g.lineTo(1102, 462); g.lineTo(1088, 612); g.lineTo(1022, 612); g.closePath(); g.fill();
     g.fillStyle = 'rgba(0,0,0,.08)'; g.beginPath(); g.moveTo(1070, 462); g.lineTo(1102, 462); g.lineTo(1088, 612); g.lineTo(1060, 612); g.closePath(); g.fill();
     g.fillStyle = '#1d6b45'; g.fillRect(1018, 506, 74, 36); g.fillStyle = '#e8e8e0'; g.beginPath(); g.arc(1055, 524, 12, 0, 7); g.fill();
     g.fillStyle = '#e8e8e0'; g.beginPath(); g.roundRect(1002, 450, 106, 14, 5); g.fill();
-    // right arm entering from the right edge, hand wrapped round the cup
-    g.save(); g.translate(1098, 598); g.rotate(3.42); sleeve(420); g.restore();
-    g.fillStyle = skinH(1070, 560, 1112, 630); g.strokeStyle = 'rgba(90,50,32,.4)'; g.lineWidth = 1; g.beginPath(); g.ellipse(1090, 592, 20, 31, .1, 0, 7); g.fill(); g.stroke();
-    for (let j = 0; j < 4; j++) { const fy = 552 + j * 15, len = 64 - (j === 3 ? 10 : 0); g.save(); g.translate(1094 - (j === 3 ? 4 : 0), fy + 6.5); g.scale(-1, 1); g.fillStyle = skinH(0, -6.5, 0, 6.5); g.beginPath(); g.roundRect(0, -6.5, len, 13, 6.5); g.fill(); g.stroke(); g.fillStyle = 'rgba(255,238,220,.55)'; g.beginPath(); g.ellipse(len - 7, 0, 3.6, 2.8, 0, 0, 7); g.fill(); g.restore(); }
-    g.fillStyle = skinH(1090, 520, 1110, 580); g.beginPath(); g.ellipse(1098, 542, 7, 16, .5, 0, 7); g.fill(); g.stroke();   // thumb over the rim
+    g.restore();
     vignette(.65);
     // subtitle
     const shown = this.text.slice(0, Math.floor(this.shown));
     const who = this.stage === 'reply' || this.stage === 'line' || this.stage === 'choose' ? this.who : '';
-    g.fillStyle = 'rgba(0,0,0,.72)'; g.fillRect(0, 646, W, 74);
-    if (this.stage !== 'crash') { txt(who, 640, 670, 15, '#f2d48a', 'center', UI, 'bold'); para('“' + shown + '”', 640, 700, 1100, 30, 24, '#f4f0e0', 'center', SERIF); }
+    const full = '“' + this.text + '”', SL = wrapLines(full, 1100, 24, SERIF), up = this.stage === 'crash' ? 0 : (SL.length - 1) * 30;   // grow the band upward so extra lines stay on screen
+    g.fillStyle = 'rgba(0,0,0,.72)'; g.fillRect(0, 646 - up, W, 74 + up);
+    if (this.stage !== 'crash') { txt(who, 640, 670 - up, 15, '#f2d48a', 'center', UI, 'bold'); let rem = shown.length + 1; SL.forEach((l, i) => { if (rem > 0) txt(l.slice(0, rem), 640, 700 - up + i * 30, 24, '#f4f0e0', 'center', SERIF); rem -= l.length + 1; }); }
     else { txt('— a window explodes inward —', 640, 690, 26, '#f4f0e0', 'center', SERIF); }
     if (this.stage === 'crash') { g.fillStyle = `rgba(255,255,255,${Math.max(0, .8 - this.ct * 3)})`; g.fillRect(0, 0, W, H); }
     // options
@@ -924,7 +938,7 @@ SC.dialogue = {
         g.fillStyle = op.col; circ(776, y - 5, 16); txt(op.k, 776, y + 1, 18, '#0a0a0a', 'center', UI, 'bold');
         para(op.t, 804, y - 8, 430, 20, 16, sel ? '#fff' : '#e6e6dc', 'left', SERIF);
       });
-      txt('click or press A · X · Y · B', 748, 318 + o.length * 56 + 6, 13, '#8a9a92', 'left');
+      if (!TOUCH) txt('click or press A · X · Y · B', 748, 318 + o.length * 56 + 6, 13, '#8a9a92', 'left');
     }
   },
   click() { if (this.stage === 'choose' && this.sel >= 0) this.pick(this.sel); else if (this.stage === 'line') this.shown = this.text.length; },
@@ -1042,7 +1056,7 @@ function recalcReach() { const u = selUnit(); CB.reachable = u && u.alive && u.a
 function afterAction() { if (CB.over) return; pickNext(); if (CB.turn === 'player' && !CB.units.some(u => u.team === 'p' && u.alive && u.ap > 0)) setTimeout(() => endPlayerTurn(), 500); }
 async function playerShoot(t) {
   const u = selUnit(); if (CB.busy || CB.over || CB.turn !== 'player' || !u.alive || u.ap < 1) return;
-  if (u.ammo <= 0) { toast('OUT OF AMMO — RELOAD [R]'); return; }
+  if (u.ammo <= 0) { toast(TOUCH ? 'OUT OF AMMO — RELOAD' : 'OUT OF AMMO — RELOAD [R]'); return; }
   if (!los(u.x, u.y, t.x, t.y)) { toast('NO LINE OF SIGHT'); return; }
   CB.busy = true; u.ap--; u.steps = 0; u.ow = false; await shoot(u, t); CB.busy = false; recalcReach(); afterAction();
 }
@@ -1179,7 +1193,7 @@ SC.combat = {
     const order = CB.units.filter(x => x.alive && x.team !== 'c'); const bx = W / 2 - order.length * 36;
     g.strokeStyle = 'rgba(120,160,200,.4)'; g.beginPath(); g.moveTo(bx - 90, 54); g.lineTo(bx + order.length * 72 + 20, 54); g.stroke();
     order.forEach((o, i) => { const x = bx + i * 72; portrait(x, 20, 48, o.look, o === u && CB.turn === 'player' ? '#f2d48a' : o.team === 'p' ? '#58a8e8' : '#e8504a'); txt(o.short, x + 24, 84, 11, '#c9d3cd', 'center', UI, 'bold'); });
-    txt(CB.turn === 'player' ? `YOUR TURN · ROUND ${CB.turnNo} · RIGHT-CLICK or WASD/QEZX to move` : 'ENEMY TURN', W / 2, 106, 14, CB.turn === 'player' ? '#9ee6b4' : '#ff8a7a', 'center', UI, 'bold');
+    txt(CB.turn === 'player' ? `YOUR TURN · ROUND ${CB.turnNo}` + (TOUCH ? '' : ' · RIGHT-CLICK or WASD/QEZX to move') : 'ENEMY TURN', W / 2, 106, 14, CB.turn === 'player' ? '#9ee6b4' : '#ff8a7a', 'center', UI, 'bold');
     // objective
     rr(1010, 20, 246, 84, 6, 'rgba(8,12,12,.82)', 'rgba(140,200,170,.3)'); txt('OBJECTIVE:', 1026, 44, 13, '#f2d48a', 'left', UI, 'bold');
     txt('• Neutralize the ambush', 1026, 66, 15, '#e7eee9', 'left', SERIF); txt('• Protect Leila', 1026, 88, 15, '#e7eee9', 'left', SERIF);
@@ -1195,7 +1209,7 @@ SC.combat = {
     txt(`${u.wpn}  ${u.ammo}/${u.mag}`, 250, 686, 13, u.ammo === 0 ? '#ff8a7a' : '#c9d3cd', 'left', UI);
     // action buttons
     const btns = [['R', 'RELOAD'], ['F', 'FIRE'], ['V', 'OVERWATCH'], ['C', 'USE COVER'], ['TAB', 'SWAP'], ['SPACE', 'END TURN']];
-    this.btns = btns.map((b, i) => { const x = 420 + i * 134, y = 650; const hv = mouse.x > x && mouse.x < x + 124 && mouse.y > y && mouse.y < y + 50; rr(x, y, 124, 50, 6, hv ? 'rgba(30,50,40,.95)' : 'rgba(8,12,12,.85)', hv ? '#f2d48a' : 'rgba(140,200,170,.3)'); txt(b[0], x + 62, y + 20, 12, '#f2d48a', 'center', UI, 'bold'); txt(b[1], x + 62, y + 39, 14, '#e7eee9', 'center', UI, 'bold'); return { x, y, k: b[0] }; });
+    this.btns = btns.map((b, i) => { const x = 420 + i * 134, y = 650; const hv = mouse.x > x && mouse.x < x + 124 && mouse.y > y && mouse.y < y + 50; rr(x, y, 124, 50, 6, hv ? 'rgba(30,50,40,.95)' : 'rgba(8,12,12,.85)', hv ? '#f2d48a' : 'rgba(140,200,170,.3)'); if (!TOUCH) txt(b[0], x + 62, y + 20, 12, '#f2d48a', 'center', UI, 'bold'); txt(b[1], x + 62, y + (TOUCH ? 30 : 39), 14, '#e7eee9', 'center', UI, 'bold'); return { x, y, k: b[0] }; });
     // hover info
     const h = CB.hoverUnit;
     if (h && h.team === 'e' && u.alive && CB.turn === 'player') {
@@ -1340,9 +1354,9 @@ SC.chase = {
     const P = CH.p, E = CH.e; if (CH.over || CH.shotCd > 0 || CH.reloadT > 0) return;
     CH.shotCd = .4; CH.clip--; if (CH.clip <= 0) { CH.reloadT = 1.3; cmsg('LEILA RELOADS…', '#9fb0a8'); snd.reload(); }
     const gap = E.d - P.d, dx = E.x - P.x; snd.shot();
-    const inRange = gap > 0 && gap < 430 && Math.abs(dx) < 110 && !E.dead, ch = .88 - gap / 650 - Math.abs(dx) / 400;
+    const inRange = gap > 0 && gap < 520 && Math.abs(dx) < 130 && !E.dead, ch = Math.max(.35, .97 - gap / 900 - Math.abs(dx) / 500);
     if (inRange && Math.random() < ch) {
-      E.hp -= 7; CH.tracers.push({ x1: P.x + 20, d1: P.d + 10, x2: E.x, d2: E.d - 10, t: 0 }); CH.texts.push({ x: E.x + 30, d: E.d, s: '-7', t: 0, col: '#ffd0a0' }); for (let i = 0; i < 6; i++) part(E.d, E.x, { vx: rnd(-120, 120), vd: rnd(-80, 120), life: .3, col: 'rgba(255,220,120,A)', size: 2, add: true, alpha: 1 });
+      E.hp -= 14; CH.tracers.push({ x1: P.x + 20, d1: P.d + 10, x2: E.x, d2: E.d - 10, t: 0 }); CH.texts.push({ x: E.x + 30, d: E.d, s: '-14', t: 0, col: '#ffd0a0' }); for (let i = 0; i < 6; i++) part(E.d, E.x, { vx: rnd(-120, 120), vd: rnd(-80, 120), life: .3, col: 'rgba(255,220,120,A)', size: 2, add: true, alpha: 1 });
       if (E.hp <= 0) disableEnemy();
     } else CH.tracers.push({ x1: P.x + 20, d1: P.d + 10, x2: P.x + 20 + (dx || 40) * rnd(.6, 1.3), d2: P.d + Math.min(Math.max(gap, 250), 500), t: 0, miss: 1 });
   },
@@ -1420,9 +1434,9 @@ SC.chase = {
     txt(`SPEED: ${Math.round(P.v * .13)} MPH`, 36, 620, 18, '#e7eee9', 'left', UI, 'bold'); txt(`GEAR: ${clamp(Math.ceil(P.v / 130), 1, 5)}`, 36, 646, 16, '#c9d3cd', 'left', UI); txt(`DAMAGE: ${Math.round(100 - P.hp)}%`, 36, 670, 16, P.hp < 40 ? '#ff8a7a' : '#c9d3cd', 'left', UI);
     txt('NITRO', 160, 646, 12, '#8ab4e8', 'left', UI, 'bold'); bar(160, 652, 94, P.nitro / 100, '#58a8e8'); txt(CH.reloadT > 0 ? 'RELOADING' : `AMMO ${CH.clip}/6`, 160, 684, 13, CH.reloadT > 0 ? '#ff8a7a' : '#c9d3cd', 'left', UI);
     const keys = [['W/S', 'ACCEL / BRAKE'], ['A/D', 'STEER'], ['SPACE', 'DRIFT'], ['R', 'FIRE SIDEARM'], ['E', 'RAM / PIT'], ['SHIFT', 'NITRO']];
-    keys.forEach((k, i) => { txt(`[${k[0]}]`, 1130, 560 + i * 24, 15, '#f2d48a', 'right', UI, 'bold'); txt(k[1], 1138, 560 + i * 24, 15, '#e7eee9', 'left', UI); });
+    if (!TOUCH) keys.forEach((k, i) => { txt(`[${k[0]}]`, 1130, 560 + i * 24, 15, '#f2d48a', 'right', UI, 'bold'); txt(k[1], 1138, 560 + i * 24, 15, '#e7eee9', 'left', UI); });
     if (CH.msgT > 0) { g.globalAlpha = clamp(CH.msgT, 0, 1); g.save(); g.shadowColor = '#000'; g.shadowBlur = 8; txt(CH.msg, 640, 300, 44, CH.msgCol, 'center', UI, 'bold'); g.restore(); g.globalAlpha = 1; }
-    if (CH.t < 4 && !CH.over) { g.globalAlpha = clamp(4 - CH.t, 0, 1); txt('CATCH HIM — get within range, then shoot [R] and ram [E]. Beside him = PIT maneuver.', 640, 160, 20, '#f2d48a', 'center', UI, 'bold'); g.globalAlpha = 1; }
+    if (CH.t < 4 && !CH.over) { g.globalAlpha = clamp(4 - CH.t, 0, 1); txt(TOUCH ? 'CATCH HIM — hold to accelerate, drag to steer. Beside him = PIT maneuver.' : 'CATCH HIM — get within range, then shoot [R] and ram [E]. Beside him = PIT maneuver.', 640, 160, 20, '#f2d48a', 'center', UI, 'bold'); g.globalAlpha = 1; }
     if (CH.over && CH.endT > .2) { g.fillStyle = `rgba(0,0,0,${clamp(CH.endT / 1.2, 0, .8)})`; g.fillRect(0, 0, W, H); }
   }
 };
@@ -1477,15 +1491,10 @@ function drawCompass(cx, cy, R) {   // ground-plane compass rose; N is the café
   g.fillStyle = '#0b1010'; g.beginPath(); g.arc(cx, cy, 3, 0, 7); g.fill();
   g.restore();
 }
-let ROTBTN = null;
-function drawRotBtns(x, y) {
-  ROTBTN = { x, y }; const hv = i => mouse.x > x + i * 88 && mouse.x < x + i * 88 + 82 && mouse.y > y && mouse.y < y + 28;
-  for (let i = 0; i < 2; i++) { rr(x + i * 88, y, 82, 28, 5, hv(i) ? 'rgba(30,50,40,.95)' : 'rgba(8,12,12,.82)', hv(i) ? '#f2d48a' : 'rgba(140,200,170,.3)'); txt(i ? 'ROTATE ⟳ ]' : '[ ⟲ ROTATE', x + i * 88 + 41, y + 19, 11, hv(i) ? '#f2d48a' : '#9fb0a8', 'center', UI, 'bold'); }
-}
-function rotHit(mx, my) {
-  if (!ROTBTN || !['cafe', 'combat'].includes(scene.name)) return false;
-  for (let i = 0; i < 2; i++) if (mx > ROTBTN.x + i * 88 && mx < ROTBTN.x + i * 88 + 82 && my > ROTBTN.y && my < ROTBTN.y + 28) { setRot(ROT + (i ? 1 : -1)); return true; }
-  return false;
+const ROSE = { x: 92, get y() { return scene && scene.name === 'combat' ? 528 : 640; }, R: 38 };   // bottom-left (above the unit card in combat)
+function roseHover(mx, my) { return ['cafe', 'combat'].includes(scene.name) && ((mx - ROSE.x) / (ROSE.R * 1.55)) ** 2 + ((my - ROSE.y) / ROSE.R) ** 2 <= 1; }
+function rotHit(mx, my, btn) {   // click the compass rose: left = rotate clockwise, right = counter-clockwise
+  if (!roseHover(mx, my)) return false; setRot(ROT + (btn === 2 ? -1 : 1)); return true;
 }
 function flushDir() {
   dirTimer = 0; const h = n => dirBuf.has(n) || K[n];
@@ -1504,7 +1513,7 @@ function mpos(e) { const r = cv.getBoundingClientRect(); mouse.x = (e.clientX - 
 cv.addEventListener('pointermove', mpos);
 cv.addEventListener('pointerdown', e => { try { cv.setPointerCapture(e.pointerId); } catch (_) {} mpos(e); ac(); if (AC && AC.state === 'suspended') AC.resume(); if (MENU.open) { if (e.button === 0) menuClick(mouse.x, mouse.y); return; }
   if (e.button === 0 && ['combat', 'chase'].includes(scene.name) && mouse.x > 1176 && mouse.x < 1256 && mouse.y > 124 && mouse.y < 150) { MENU.open = true; return; }
-  if (e.button === 0 && rotHit(mouse.x, mouse.y)) return;
+  if (rotHit(mouse.x, mouse.y, e.button)) return;
   if (e.button === 0 && scene.name === 'chase' && !CH.over) { MD.on = true; MD.y0 = mouse.y; return; }
   if (e.button === 2) { if (scene.rclick) scene.rclick(mouse.x, mouse.y); } else if (scene.click) scene.click(mouse.x, mouse.y); });
 addEventListener('pointerup', () => { MD.on = false; }); addEventListener('pointercancel', () => { MD.on = false; });
@@ -1532,8 +1541,7 @@ function frame(now) {
   else if (scene.name !== 'card') rain(dt, scene.name === 'chase' ? .3 : .18); else rain(dt, .1);
   g.restore();
   if (ROTFADE > 0) { g.fillStyle = `rgba(4,7,9,${ROTFADE * .6})`; g.fillRect(0, 0, W, H); ROTFADE = Math.max(0, ROTFADE - dt * 4.5); }
-  if (['cafe', 'combat'].includes(scene.name)) drawCompass(1196, 232, 38);
-  if (['cafe', 'combat'].includes(scene.name)) drawRotBtns(scene.name === 'cafe' ? 1080 : 1000, scene.name === 'cafe' ? 76 : 124);
+  if (['cafe', 'combat'].includes(scene.name)) { drawCompass(ROSE.x, ROSE.y, ROSE.R); if (roseHover(mouse.x, mouse.y)) { g.save(); g.strokeStyle = '#f2d48a'; g.lineWidth = 2; g.beginPath(); g.ellipse(ROSE.x, ROSE.y, ROSE.R * 1.55, ROSE.R, 0, 0, 7); g.stroke(); g.restore(); txt('CLICK TO ROTATE', ROSE.x, ROSE.y + ROSE.R + 16, 10, '#f2d48a', 'center', UI, 'bold'); } }
   if (['combat', 'chase'].includes(scene.name)) { rr(1176, 124, 80, 26, 4, 'rgba(8,12,12,.82)', 'rgba(140,200,170,.3)'); txt('≡ MENU', 1216, 142, 13, '#9fb0a8', 'center', UI, 'bold'); }
   if (MENU.open) drawMenu();
   if (flashMsg.t > 0) { flashMsg.t -= dt; g.globalAlpha = clamp(flashMsg.t, 0, 1); rr(W / 2 - 170, 126, 340, 34, 6, 'rgba(8,12,12,.9)', '#f2d48a'); txt(flashMsg.s, W / 2, 149, 15, '#f2d48a', 'center', UI, 'bold'); g.globalAlpha = 1; }
