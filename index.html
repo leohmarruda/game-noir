@@ -929,9 +929,9 @@ function resetCombat() {
   CB.units = [
     mkUnit({ id: 'm', name: 'DET. MARLOWE', short: 'MARLOWE', team: 'p', x: 2, y: 6, hp: 100, max: 100, maxAp: 3, ammo: 6, mag: 6, dmg: [22, 32], acc: 88, look: LOOKS.marlowe, wpn: '.38 REVOLVER' }),
     mkUnit({ id: 'l', name: 'LEILA', short: 'LEILA', team: 'p', x: 5, y: 7, hp: 65 + tr * 6, max: 65 + tr * 6, maxAp: 2, ammo: 8, mag: 8, dmg: [12, 20], acc: 70 + tr * 3, look: LOOKS.leila, wpn: 'DERRINGER·AUTO' }),
-    mkUnit({ id: 't1', name: 'THUG 1', short: 'THUG 1', team: 'e', x: 2, y: 2, hp: 50, max: 50, maxAp: 2, dmg: [8, 13], acc: 60, look: LOOKS.thug }),
-    mkUnit({ id: 't2', name: 'THUG 2', short: 'THUG 2', team: 'e', x: 3, y: 2, hp: 50, max: 50, maxAp: 2, dmg: [8, 13], acc: 60, look: LOOKS.thug }),
-    mkUnit({ id: 't3', name: 'TOMMY GUN', short: 'THUG 3', team: 'e', x: 8, y: 2, hp: 60, max: 60, maxAp: 2, dmg: [5, 9], acc: 55, look: LOOKS.tommy, tommy: true }),
+    mkUnit({ id: 't1', name: 'THUG 1', short: 'THUG 1', team: 'e', x: 2, y: 2, hp: 50, max: 50, maxAp: 2, dmg: [11, 17], acc: 75, look: LOOKS.thug }),
+    mkUnit({ id: 't2', name: 'THUG 2', short: 'THUG 2', team: 'e', x: 3, y: 2, hp: 50, max: 50, maxAp: 2, dmg: [11, 17], acc: 75, look: LOOKS.thug }),
+    mkUnit({ id: 't3', name: 'TOMMY GUN', short: 'THUG 3', team: 'e', x: 8, y: 2, hp: 60, max: 60, maxAp: 2, dmg: [8, 12], acc: 70, look: LOOKS.tommy, tommy: true }),
   ];
   { const civ = (id, x, y, look, o) => mkUnit(Object.assign({ id, name: 'CIVILIAN', short: 'CIVILIAN', team: 'c', x, y, hp: 1, max: 1, maxAp: 0, look }, o));
     CB.units.push(
@@ -1020,7 +1020,8 @@ async function moveUnit(u, path) {
 }
 function selUnit() { return CB.units[CB.sel]; }
 function pickNext() { const ps = CB.units.filter(u => u.team === 'p' && u.alive && u.ap > 0); if (ps.length && !(selUnit().alive && selUnit().ap > 0)) CB.sel = CB.units.indexOf(ps[0]); recalcReach(); }
-function recalcReach() { const u = selUnit(); CB.reachable = u && u.alive && u.ap > 0 && CB.turn === 'player' ? reach(u, 5) : null; }
+function recalcReach() { const u = selUnit(); CB.reachable = u && u.alive && u.ap > 0 && CB.turn === 'player' ? reach(u, 5) : null;
+  CB.reachAlt = []; if (CB.turn === 'player') CB.units.forEach((o, i) => { if (o !== u && o.team === 'p' && o.alive && o.ap > 0) CB.reachAlt.push({ i, m: reach(o, 5) }); }); }
 function afterAction() { if (CB.over) return; pickNext(); if (CB.turn === 'player' && !CB.units.some(u => u.team === 'p' && u.alive && u.ap > 0)) setTimeout(() => endPlayerTurn(), 500); }
 async function playerShoot(t) {
   const u = selUnit(); if (CB.busy || CB.over || CB.turn !== 'player' || !u.alive || u.ap < 1) return;
@@ -1134,6 +1135,10 @@ SC.combat = {
     drawCafe(ents, {
       cracked: true, floorFn: () => {
         const u = selUnit(); const tl = CB.hoverTile;
+        if (CB.reachAlt && CB.turn === 'player' && !CB.busy) for (const a of CB.reachAlt) for (const r of a.m.values()) {
+          if (!r.path.length || (CB.reachable && CB.reachable.has(r.x + ',' + r.y))) continue; const hv = tl && tl.x === r.x && tl.y === r.y;
+          poly([[sx(r.x, r.y), sy(r.x, r.y)], [sx(r.x + 1, r.y), sy(r.x + 1, r.y)], [sx(r.x + 1, r.y + 1), sy(r.x + 1, r.y + 1)], [sx(r.x, r.y + 1), sy(r.x, r.y + 1)]], hv ? 'rgba(130,230,150,.38)' : 'rgba(110,210,130,.14)', 'rgba(140,230,160,.5)');
+        }
         if (CB.reachable && CB.turn === 'player' && !CB.busy) for (const r of CB.reachable.values()) {
           if (!r.path.length) continue; const hv = tl && tl.x === r.x && tl.y === r.y;
           poly([[sx(r.x, r.y), sy(r.x, r.y)], [sx(r.x + 1, r.y), sy(r.x + 1, r.y)], [sx(r.x + 1, r.y + 1), sy(r.x + 1, r.y + 1)], [sx(r.x, r.y + 1), sy(r.x, r.y + 1)]], hv ? 'rgba(120,200,255,.42)' : 'rgba(90,170,230,.16)', 'rgba(130,210,255,.55)');
@@ -1194,7 +1199,8 @@ SC.combat = {
     if (CB.busy || CB.turn !== 'player') return;
     const h = CB.hoverUnit;
     if (h) { if (h.team === 'e') { playerShoot(h); return; } if (h.team === 'p' && h.alive) { CB.sel = CB.units.indexOf(h); snd.select(); recalcReach(); return; } }
-    const t = CB.hoverTile; if (t && CB.reachable) { const r = CB.reachable.get(t.x + ',' + t.y); if (r && r.path.length) playerMove(r.path); }
+    const t = CB.hoverTile; if (t && CB.reachable) { const r = CB.reachable.get(t.x + ',' + t.y); if (r && r.path.length) { playerMove(r.path); return; } }
+    if (t && CB.reachAlt) for (const a of CB.reachAlt) { const r = a.m.get(t.x + ',' + t.y); if (r && r.path.length) { CB.sel = a.i; snd.select(); recalcReach(); return; } }
   },
   key(k) {
     k = k.toLowerCase();
@@ -1224,19 +1230,20 @@ function spawnTraffic(d) {
 }
 function cmsg(s, col) { CH.msg = s; CH.msgT = 1.4; CH.msgCol = col || '#f2d48a'; }
 function part(d, x, o) { CH.parts.push(Object.assign({ d, x, vx: 0, vd: 0, t: 0, life: .6, col: '#ccc', size: 3, add: false }, o)); }
+const MD = { on: false, y0: 0 };
 SC.chase = {
   enter() { showCovers = false; startChase(); },
   update(dt) {
     if (CH.over) { CH.endT += dt; return; }
     const P = CH.p, E = CH.e; CH.t += dt;
-    const up = K['w'] || K['arrowup'], dn = K['s'] || K['arrowdown'], lf = K['a'] || K['arrowleft'], rt = K['d'] || K['arrowright'];
+    const mdn = MD.on && mouse.y - MD.y0 > 40, up = K['w'] || K['arrowup'] || (MD.on && !mdn), dn = K['s'] || K['arrowdown'] || mdn, lf = K['a'] || K['arrowleft'], rt = K['d'] || K['arrowright'];
     P.drift = !!K[' ']; const nit = K['shift'] && P.nitro > 0 && P.v > 120;
     const maxV = nit ? 800 : 580;
     if (up) P.v += (nit ? 520 : 300) * dt; else if (dn) P.v -= 520 * dt; else P.v -= 90 * dt;
     P.v = clamp(P.v, 60, maxV); if (P.v > maxV) P.v -= 400 * dt;
     if (nit) { P.nitro = Math.max(0, P.nitro - 32 * dt); if (Math.random() < .6) part(P.d - 46, P.x + rnd(-8, 8), { vd: -200, life: .3, col: 'rgba(120,190,255,A)', size: 9, add: true, alpha: .8 }); if (!CH.nitSnd || CH.t - CH.nitSnd > .6) { snd.nitro(); CH.nitSnd = CH.t; } }
     else P.nitro = Math.min(100, P.nitro + 7 * dt);
-    const steer = (rt ? 1 : 0) - (lf ? 1 : 0), grip = P.drift ? 2.2 : 8, spd = clamp(P.v / 580, .2, 1.3);
+    const mx = MD.on ? (Math.abs(mouse.x - P.x) < 14 ? 0 : clamp((mouse.x - P.x) / 90, -1, 1)) : 0, steer = (rt || lf) ? (rt ? 1 : 0) - (lf ? 1 : 0) : mx, grip = P.drift ? 2.2 : 8, spd = clamp(P.v / 580, .2, 1.3);
     const target = steer * (P.drift ? 400 : 270) * spd; P.vx += (target - P.vx) * clamp(grip * dt, 0, 1);
     if (P.drift && Math.abs(P.vx) > 140) { P.nitro = Math.min(100, P.nitro + 18 * dt); if (Math.random() < .8) part(P.d - 30, P.x + rnd(-14, 14), { vx: rnd(-20, 20), vd: -60, life: .7, col: 'rgba(210,215,225,A)', size: rnd(8, 14), alpha: .35 }); }
     P.x += P.vx * dt; P.d += P.v * dt; P.ang = lerp(P.ang, P.vx * (P.drift ? .0016 : .0009), clamp(10 * dt, 0, 1));
@@ -1332,7 +1339,7 @@ SC.chase = {
       if (E.hp <= 0) disableEnemy();
     } else { cmsg('TOO FAR TO RAM', '#9fb0a8'); CH.ramCd = .3; }
   },
-  click() { }, key(k) { k = k.toLowerCase(); if (k === 'r') this.doShoot(); if (k === 'e') this.doRam(); },
+  click() { }, rclick() { this.doShoot(); }, key(k) { k = k.toLowerCase(); if (k === 'r') this.doShoot(); if (k === 'e') this.doRam(); },
   draw() {
     const P = CH.p, E = CH.e, base = 560, Y = d => base - (d - P.d);
     g.save(); if (shake > .5) g.translate(rnd(-shake, shake) * .6, rnd(-shake, shake) * .6);
@@ -1477,7 +1484,9 @@ cv.addEventListener('mousemove', mpos);
 cv.addEventListener('mousedown', e => { mpos(e); ac(); if (AC && AC.state === 'suspended') AC.resume(); if (MENU.open) { if (e.button === 0) menuClick(mouse.x, mouse.y); return; }
   if (e.button === 0 && ['combat', 'chase'].includes(scene.name) && mouse.x > 1176 && mouse.x < 1256 && mouse.y > 124 && mouse.y < 150) { MENU.open = true; return; }
   if (e.button === 0 && rotHit(mouse.x, mouse.y)) return;
+  if (e.button === 0 && scene.name === 'chase' && !CH.over) { MD.on = true; MD.y0 = mouse.y; return; }
   if (e.button === 2) { if (scene.rclick) scene.rclick(mouse.x, mouse.y); } else if (scene.click) scene.click(mouse.x, mouse.y); });
+addEventListener('mouseup', () => { MD.on = false; });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
