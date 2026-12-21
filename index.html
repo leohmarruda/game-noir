@@ -8,10 +8,14 @@
   html,body{margin:0;height:100%;background:#05070a;overflow:hidden}
   body{display:flex;align-items:center;justify-content:center}
   canvas{background:#000;box-shadow:0 0 60px #000;cursor:default}
+  #fs{position:fixed;top:8px;right:8px;width:34px;height:34px;padding:0;border:1px solid rgba(160,200,180,.45);border-radius:6px;background:rgba(8,14,12,.55);color:#bcd8c8;cursor:pointer;opacity:.6;display:flex;align-items:center;justify-content:center}
+  #fs:hover{opacity:1;background:rgba(20,40,32,.8)}
+  #fs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 </style>
 </head>
 <body>
 <canvas id="c" width="1280" height="720"></canvas>
+<button id="fs" title="Full screen" aria-label="Toggle full screen"><svg viewBox="0 0 24 24"><path id="fsi" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
 <script>
 "use strict";
 /* ===================================================================
@@ -67,7 +71,16 @@ function glow(x, y, r, col, a) {
 
 /* ---------- audio (tiny WebAudio synth) ---------- */
 let AC = null;
-function ac() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } } return AC; }
+function ac() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); startRain(AC); } catch (e) { } } return AC; }
+function startRain(a) {   // soft looping rain bed: filtered noise, very low volume
+  const n = a.sampleRate * 4, b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0);
+  let l = 0; for (let i = 0; i < n; i++) { l = l * .6 + (Math.random() * 2 - 1) * .4; d[i] = l; }
+  const s = a.createBufferSource(); s.buffer = b; s.loop = true;
+  const hp = a.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 500;
+  const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3500;
+  const v = a.createGain(); v.gain.value = 0; v.gain.linearRampToValueAtTime(.07, a.currentTime + 3);
+  s.connect(hp); hp.connect(lp); lp.connect(v); v.connect(a.destination); s.start();
+}
 function noise(dur, vol, f0, f1) {
   const a = ac(); if (!a) return;
   const n = a.sampleRate * dur, b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0);
@@ -1477,6 +1490,10 @@ function flushDir() {
   dirBuf.clear(); if (!(sxv || syv) || !scene.dir || MENU.open) return;
   const [gdx, gdy] = unrotVec(Math.sign(sxv + syv), Math.sign(syv - sxv)); scene.dir(gdx, gdy);
 }
+{ const fs = document.getElementById('fs'), ic = document.getElementById('fsi'), de = document.documentElement;
+  fs.addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else if (de.requestFullscreen) de.requestFullscreen().catch(() => {}); fs.blur(); });
+  document.addEventListener('fullscreenchange', () => { const on = !!document.fullscreenElement; ic.setAttribute('d', on ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'); fs.title = on ? 'Exit full screen' : 'Full screen'; fit(); });
+  if (!de.requestFullscreen) fs.style.display = 'none'; }
 function fit() { const s = Math.min(innerWidth / W, innerHeight / H); cv.style.width = W * s + 'px'; cv.style.height = H * s + 'px'; }
 addEventListener('resize', fit); fit();
 function mpos(e) { const r = cv.getBoundingClientRect(); mouse.x = (e.clientX - r.left) * W / r.width; mouse.y = (e.clientY - r.top) * H / r.height; }
