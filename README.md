@@ -4,6 +4,10 @@ A single-file HTML5 game (`index.html`, no build step, no external assets) based
 
 You play Detective Marlowe on a rainy night in a green-and-white coffee shop ("GREENLINE" — a deliberate stand-in for the real brand seen in the art).
 
+## Play online
+
+The game is available at <https://leohmarruda.github.io/game-noir/>
+
 ## Running it
 
 Open `index.html` in any modern browser (Chrome/Edge/Firefox). Nothing else is needed. The canvas is 1280×720 and scales to fit the window.
