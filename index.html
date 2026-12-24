@@ -15,6 +15,7 @@
   #credit a{color:#bcd8c8;pointer-events:auto}
   #turn{display:none;position:fixed;top:14px;left:50%;transform:translateX(-50%);padding:8px 14px;border:1px solid rgba(160,200,180,.45);border-radius:6px;background:rgba(8,14,12,.75);color:#d8e8de;font:14px Georgia,serif;text-align:center;pointer-events:none;max-width:80vw}
   @media (orientation:portrait) and (pointer:coarse){#turn.on{display:block}}
+  @media (pointer:coarse){#credit{font-size:14px}#turn{font-size:17px}}
 </style>
 </head>
 <body>
@@ -55,12 +56,16 @@ function rr(x, y, w, h, r, fill, stroke, lw) {
   if (fill) { g.fillStyle = fill; g.fill(); }
   if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw || 1; g.stroke(); }
 }
-function txt(s, x, y, size, col, align, font, weight) {
+// Phones shrink the 1280x720 canvas to about half size, so UI text is enlarged there (layouts below branch on BIG).
+const BIG = matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 600;
+const fz = s => !BIG ? s : s < 20 ? Math.round(s * 1.6) : s < 30 ? Math.round(s * 1.3) : s;
+function txt(s, x, y, size, col, align, font, weight) { drawText(s, x, y, fz(size), col, align, font, weight); }
+function drawText(s, x, y, size, col, align, font, weight) {   // exact size: for lettering that is part of the scenery
   g.font = `${weight || ''} ${size}px ${font || UI}`; g.fillStyle = col || '#ddd';
   g.textAlign = align || 'left'; g.textBaseline = 'alphabetic'; g.fillText(s, x, y);
 }
 function wrapLines(s, maxw, size, font, weight) {
-  g.font = `${weight || ''} ${size}px ${font || UI}`;
+  g.font = `${weight || ''} ${fz(size)}px ${font || UI}`;
   const words = s.split(' '), lines = []; let cur = '';
   for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > maxw && cur) { lines.push(cur); cur = w; } else cur = t; }
   if (cur) lines.push(cur); return lines;
@@ -403,7 +408,7 @@ function wallW(cracked) {   // wall along x = 0: brick base + big glass windows 
   g.strokeStyle = '#0c1410'; g.lineWidth = 5;
   for (let j = 0; j <= GH; j += 1.5) { const a = up(0, j, 34), b = up(0, j, WALL); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
   poly([up(0, 0, WALL), up(0, GH, WALL), up(0, GH, WALL - 14), up(0, 0, WALL - 14)], '#143023');
-  wallArt('y', 3.7, 0, 120, 62, () => { g.shadowColor = '#3dff9a'; g.shadowBlur = 14; txt(BRAND, 0, 0, 24, '#7dffbe', 'left', UI, 'bold'); txt('Café', 8, 22, 18, '#7dffbe', 'left', UI, 'italic bold'); g.shadowBlur = 0; });
+  wallArt('y', 3.7, 0, 120, 62, () => { g.shadowColor = '#3dff9a'; g.shadowBlur = 14; drawText(BRAND, 0, 0, 24, '#7dffbe', 'left', UI, 'bold'); drawText('Café', 8, 22, 18, '#7dffbe', 'left', UI, 'italic bold'); g.shadowBlur = 0; });
   g.strokeStyle = 'rgba(160,200,240,.12)'; g.lineWidth = 1;
   for (let i = 0; i < 30; i++) { const j = hash(i, 4) * GH, a = up(0, j, 38 + hash(i, 5) * 60); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(a[0], a[1] + 20 + hash(i, 9) * 40); g.stroke(); }
   if (cracked) {
@@ -567,17 +572,18 @@ const SC = {};
 
 /* ---------- MENU ---------- */
 const MENU = { open: false };
+const MW = BIG ? 480 : 300, MX = 640 - MW / 2;
 function jump(a) { MENU.open = false; if (a !== 'cafe') GS.trust = Math.max(GS.trust, 2); go(a); }
 const MENU_ITEMS = [['RESUME', null], ['ACT I — THE CONTACT', 'cafe'], ['ACT II — THE AMBUSH', 'combat'], ['ACT III — THE GETAWAY', 'chase'], ['TITLE SCREEN', 'title']];
 function drawMenu() {
   g.fillStyle = 'rgba(2,4,6,.8)'; g.fillRect(0, 0, W, H);
   txt('GAME MENU', W / 2, 190, 40, '#8dffc6', 'center', UI, 'bold');
-  MENU_ITEMS.forEach((m, i) => { const y = 230 + i * 62, hv = mouse.x > 490 && mouse.x < 790 && mouse.y > y && mouse.y < y + 50;
-    rr(490, y, 300, 50, 6, hv ? 'rgba(30,50,40,.95)' : 'rgba(8,12,12,.9)', hv ? '#f2d48a' : 'rgba(140,200,170,.35)'); txt(m[0], W / 2, y + 32, 18, hv ? '#f2d48a' : '#e7eee9', 'center', UI, 'bold'); });
+  MENU_ITEMS.forEach((m, i) => { const y = 230 + i * 62, hv = mouse.x > MX && mouse.x < MX + MW && mouse.y > y && mouse.y < y + 50;
+    rr(MX, y, MW, 50, 6, hv ? 'rgba(30,50,40,.95)' : 'rgba(8,12,12,.9)', hv ? '#f2d48a' : 'rgba(140,200,170,.35)'); txt(m[0], W / 2, y + (BIG ? 35 : 32), 18, hv ? '#f2d48a' : '#e7eee9', 'center', UI, 'bold'); });
   if (!TOUCH) txt('Esc to close', W / 2, 570, 14, '#6a7a72', 'center', UI);
 }
 function menuClick(x, y) {
-  MENU_ITEMS.forEach((m, i) => { const yy = 230 + i * 62; if (x > 490 && x < 790 && y > yy && y < yy + 50) { snd.click(); if (!m[1]) MENU.open = false; else jump(m[1]); } });
+  MENU_ITEMS.forEach((m, i) => { const yy = 230 + i * 62; if (x > MX && x < MX + MW && y > yy && y < yy + 50) { snd.click(); if (!m[1]) MENU.open = false; else jump(m[1]); } });
 }
 
 /* ---------- TITLE ---------- */
@@ -592,14 +598,14 @@ SC.title = {
     txt('a noir in three acts', W / 2, 346, 26, '#b9c6bf', 'center', SERIF);
     const acts = [['I', 'The Contact', 'investigate · talk'], ['II', 'The Ambush', 'cover · overwatch · shoot'], ['III', 'The Getaway', 'drift · ram · pit']];
     acts.forEach((a, i) => {
-      const x = W / 2 - 330 + i * 330; rr(x - 140, 400, 280, 90, 6, 'rgba(10,16,16,.8)', 'rgba(140,200,170,.3)');
-      txt('ACT ' + a[0], x, 430, 16, '#6fd4a0', 'center', UI, 'bold'); txt(a[1], x, 458, 24, '#e7eee9', 'center', SERIF); txt(a[2], x, 480, 13, '#8a9a92', 'center');
+      const x = W / 2 - 330 + i * 330; rr(x - (BIG ? 155 : 140), BIG ? 385 : 400, BIG ? 310 : 280, BIG ? 125 : 90, 6, 'rgba(10,16,16,.8)', 'rgba(140,200,170,.3)');
+      txt('ACT ' + a[0], x, BIG ? 418 : 430, 16, '#6fd4a0', 'center', UI, 'bold'); txt(a[1], x, BIG ? 457 : 458, 24, '#e7eee9', 'center', SERIF); txt(a[2], x, BIG ? 492 : 480, 13, '#8a9a92', 'center');
     });
-    if (Math.sin(this.t * 4) > -.3) txt('CLICK  TO  BEGIN  —  or click an act to jump to it', W / 2, 580, 24, '#f2d48a', 'center', UI, 'bold');
+    if (Math.sin(this.t * 4) > -.3) txt(TOUCH ? 'TAP  TO  BEGIN  —  or tap an act to jump to it' : 'CLICK  TO  BEGIN  —  or click an act to jump to it', W / 2, 580, 24, '#f2d48a', 'center', UI, 'bold');
     if (!TOUCH) txt('keys 1 · 2 · 3 also jump to an act', W / 2, 612, 14, '#6a7a72', 'center');
   },
   click(x, y) {
-    for (let i = 0; i < 3; i++) { const cx = W / 2 - 330 + i * 330; if (x > cx - 140 && x < cx + 140 && y > 400 && y < 490) { snd.click(); jump(['cafe', 'combat', 'chase'][i]); return; } }
+    for (let i = 0; i < 3; i++) { const cx = W / 2 - 330 + i * 330; if (x > cx - 140 && x < cx + 140 && y > (BIG ? 385 : 400) && y < (BIG ? 510 : 490)) { snd.click(); jump(['cafe', 'combat', 'chase'][i]); return; } }
     snd.click(); go('card', { title: 'MIDNIGHT', lines: ['Rain on the glass. The ' + BRAND + ' Café on the corner of Fifth and Vane is the only lit window on the block.', 'Somebody is selling the Calloway ledger tonight. A woman in green says she is the seller. Three men in the room say otherwise — they just haven\'t said it yet.', 'You are Detective Marlowe. Find out who is lying before your coffee goes cold.'], btn: 'TAKE THE TABLE', next: () => go('cafe') }); },
   key(k) { if (k === '1') go('cafe'); if (k === '2') { GS.trust = 1; go('combat'); } if (k === '3') { GS.trust = 1; go('chase'); } }
 };
@@ -612,10 +618,10 @@ SC.card = {
     g.fillStyle = '#07090c'; g.fillRect(0, 0, W, H);
     const gr = g.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, 700); gr.addColorStop(0, '#16222a'); gr.addColorStop(1, '#05070a'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
     const o = this.o, a = clamp(this.t / .8, 0, 1); g.globalAlpha = a;
-    txt(o.title, W / 2, 190, 52, o.col || '#8dffc6', 'center', UI, 'bold');
-    g.fillStyle = 'rgba(140,200,170,.4)'; g.fillRect(W / 2 - 80, 212, 160, 2);
-    let y = 270; for (const l of o.lines) { y += para(l, W / 2, y, 760, 32, 22, '#c9d3cd', 'center', SERIF) * 32 + 18; }
-    if (o.stats) for (const s of o.stats) { txt(s, W / 2, y, 18, '#8a9a92', 'center', UI); y += 26; }
+    txt(o.title, W / 2, BIG ? 120 : 190, 52, o.col || '#8dffc6', 'center', UI, 'bold');
+    g.fillStyle = 'rgba(140,200,170,.4)'; g.fillRect(W / 2 - 80, BIG ? 142 : 212, 160, 2);
+    const lh = BIG ? 38 : 32; let y = BIG ? 196 : 270; for (const l of o.lines) { y += para(l, W / 2, y, BIG ? 1080 : 760, lh, 22, '#c9d3cd', 'center', SERIF) * lh + 18; }
+    if (o.stats) for (const s of o.stats) { txt(s, W / 2, y, 18, '#8a9a92', 'center', UI); y += BIG ? 36 : 26; }
     if (this.t > .8 && Math.sin(this.t * 4) > -.3) txt('[ ' + (o.btn || 'CONTINUE') + ' ]', W / 2, 650, 22, '#f2d48a', 'center', UI, 'bold');
     g.globalAlpha = 1; vignette(.5);
   },
@@ -686,8 +692,8 @@ SC.cafe = {
       g.beginPath(); g.ellipse(px, sy(s.x, s.y) + 2, hv ? 22 : 17, hv ? 10 : 8, 0, 0, 7); g.stroke();
       if (!seen && !hv) { g.fillStyle = `rgba(242,212,138,${.4 + pulse * .5})`; circ(px, py - s.h * .6 - 8, 3.2); }
       if (hv) {
-        const label = s.n; g.font = `14px ${UI}`; const w = g.measureText(label).width + 20;
-        rr(px - w / 2, py - s.h - 34, w, 26, 4, 'rgba(8,12,12,.92)', '#f2d48a'); txt(label, px, py - s.h - 16, 14, '#f2d48a', 'center');
+        const label = s.n; g.font = `${fz(14)}px ${UI}`; const w = g.measureText(label).width + 20, lift = BIG ? 10 : 0;
+        rr(px - w / 2, py - s.h - 34 - lift, w, 26 + lift, 4, 'rgba(8,12,12,.92)', '#f2d48a'); txt(label, px, py - s.h - 16, 14, '#f2d48a', 'center');
         g.fillStyle = '#f2d48a'; poly([[px - 5, py - s.h - 8], [px + 5, py - s.h - 8], [px, py - s.h - 2]], '#f2d48a');
       }
     }
@@ -697,6 +703,19 @@ SC.cafe = {
     // ---- HUD ----
     const n = GS.clues.size - (GS.clues.has('leila') ? 1 : 0) - [...GS.clues].filter(x => x === 'couple' || x === 'reader').length;
     this.clueCount = n;
+    if (BIG) {
+      rr(16, 16, 470, 164, 8, 'rgba(8,12,12,.86)', 'rgba(140,200,170,.3)');
+      txt('OBJECTIVE', 34, 46, 13, '#6fd4a0', 'left', UI, 'bold'); txt('Identify the contact in the café', 34, 82, 17, '#e7eee9', 'left', SERIF);
+      txt('CASE FILE: ' + BRAND + ' EXCHANGE', 34, 120, 13, '#8a9a92', 'left', UI, 'bold');
+      for (let i = 0; i < 5; i++) rr(34 + i * 34, 144, 28, 14, 3, i < n ? '#f2d48a' : '#2a3430');
+      txt(n + '/3 leads needed', 216, 159, 13, n >= 3 ? '#6fd4a0' : '#8a9a92', 'left', UI);
+      const h = wrapLines(this.msg, 1050, 18, SERIF).length * 36 + 24, top = 712 - h;
+      rr(170, top, 1094, h, 8, 'rgba(10,14,14,.94)', 'rgba(242,212,138,.4)');
+      para(this.msg, 192, top + 36, 1050, 36, 18, '#e4e0cf', 'left', SERIF);
+      if (n >= 3) { const p = .5 + .5 * Math.sin(T * 5); txt('★  You have enough. Approach the woman in green.', 640, top - 14, 16, `rgba(242,212,138,${.6 + p * .4})`, 'center', UI, 'bold'); }
+      rr(1016, 16, 248, 62, 8, 'rgba(8,12,12,.86)', 'rgba(140,200,170,.3)'); txt('≡  GAME MENU', 1140, 56, 15, '#9fb0a8', 'center');
+      return;
+    }
     rr(24, 24, 330, 96, 6, 'rgba(8,12,12,.82)', 'rgba(140,200,170,.3)');
     txt('OBJECTIVE', 40, 48, 13, '#6fd4a0', 'left', UI, 'bold'); txt('Identify the contact in the café', 40, 72, 17, '#e7eee9', 'left', SERIF);
     txt('CASE FILE: ' + BRAND + ' EXCHANGE', 40, 98, 13, '#8a9a92', 'left', UI, 'bold');
@@ -709,7 +728,7 @@ SC.cafe = {
     rr(1080, 24, 176, 44, 6, 'rgba(8,12,12,.82)', 'rgba(140,200,170,.3)'); txt('≡  GAME MENU', 1168, 52, 15, '#9fb0a8', 'center');
   },
   click(x, y) {
-    if (x > 1080 && x < 1256 && y > 24 && y < 68) { MENU.open = true; return; }
+    if (BIG ? x > 1016 && x < 1264 && y > 16 && y < 78 : x > 1080 && x < 1256 && y > 24 && y < 68) { MENU.open = true; return; }
     if (!this.hover) { const t = tileAt(x, y), r = this.reach && this.reach.get(t.x + ',' + t.y); if (r && r.path.length) this.walk(r.path); return; }
     const s = this.hover; snd.select(); const P = this.P;
     if (Math.hypot(P.x + .5 - s.x, P.y + .5 - s.y) > (s.leila ? 3.6 : 5.2)) { this.msg = 'MARLOWE: "Too far to make out. Walk closer." ' + (TOUCH ? '' : ' (WASD/QEZX or right-click)'); return; }
@@ -741,6 +760,7 @@ const DLG = [
       { k: 'Y', col: '#e0c040', t: 'The booth, the counter, and the lamp-post outside. I\'ve counted three.', tr: 2, re: 'Three for three. You\'ll do nicely, detective.', need: 4 }]
   }
 ];
+const OPT = BIG ? { x: 668, w: 600, y: 190, step: 92, up: 42, h: 84, lh: 32 } : { x: 748, w: 500, y: 318, step: 56, up: 30, h: 50, lh: 20 };
 SC.dialogue = {
   enter() { this.r = 0; this.stage = 'line'; this.t = 0; this.reply = ''; this.fade = 0; this.sel = -1; this.setLine(DLG[0].line, 'LEILA'); },
   setLine(s, who) { this.text = s; this.who = who; this.shown = 0; },
@@ -750,7 +770,7 @@ SC.dialogue = {
     if (this.stage === 'line' && this.shown >= this.text.length) { this.stage = 'choose'; }
     if (this.stage === 'reply') { this.rt -= dt; if (this.rt <= 0) { this.r++; if (this.r >= DLG.length) { this.stage = 'crash'; this.ct = 0; snd.glass(); } else { this.stage = 'line'; this.setLine(DLG[this.r].line, 'LEILA'); } } }
     if (this.stage === 'crash') { this.ct += dt; shake = Math.max(shake, 14 * (1 - this.ct)); if (this.ct > 1.1) go('combat'); }
-    this.sel = -1; if (this.stage === 'choose') { const o = this.opts(); o.forEach((op, i) => { if (mouse.x > 740 && mouse.y > 318 + i * 56 - 28 && mouse.y < 318 + i * 56 + 24) this.sel = i; }); }
+    this.sel = -1; if (this.stage === 'choose') { const o = this.opts(); o.forEach((op, i) => { const d = mouse.y - (OPT.y + i * OPT.step); if (mouse.x > OPT.x && d > -OPT.up && d < OPT.h - OPT.up) this.sel = i; }); }
   },
   pick(i) {
     const o = this.opts()[i]; if (!o) return; snd.select(); GS.trust += o.tr;
@@ -764,7 +784,7 @@ SC.dialogue = {
     for (let i = 0; i < 3; i++) { g.fillStyle = '#1b2220'; g.fillRect(1000 + i * 90, 110, 70, 90); g.fillStyle = 'rgba(230,230,210,.5)'; for (let j = 0; j < 4; j++)g.fillRect(1008 + i * 90, 124 + j * 16, 30 + j * 4, 2); }
     // window w/ rain
     g.fillStyle = '#10202c'; g.fillRect(0, 0, 330, 560); g.fillStyle = '#0a0f15'; g.fillRect(0, 0, 330, 20);
-    g.save(); g.shadowColor = '#3dff9a'; g.shadowBlur = 18; txt('GREENLINE', 70, 250, 34, '#7dffbe', 'left', UI, 'bold'); txt('Café', 84, 280, 26, '#7dffbe', 'left', UI, 'italic bold'); g.restore();
+    g.save(); g.shadowColor = '#3dff9a'; g.shadowBlur = 18; drawText('GREENLINE', 70, 250, 34, '#7dffbe', 'left', UI, 'bold'); drawText('Café', 84, 280, 26, '#7dffbe', 'left', UI, 'italic bold'); g.restore();
     for (let i = 0; i < 9; i++) { glow(350 + i * 120, 130 + (i % 2) * 8, 110, 'rgba(255,190,100,A)', .22); g.fillStyle = '#16181a'; g.beginPath(); g.moveTo(350 + i * 120 - 30, 160); g.quadraticCurveTo(350 + i * 120, 90, 350 + i * 120 + 30, 160); g.fill(); }
     g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 0, W, H);
     // ---- Leila: proportions measured from concept image 3 (units are reference pixels, origin = centre of the face) ----
@@ -924,19 +944,19 @@ SC.dialogue = {
     // subtitle
     const shown = this.text.slice(0, Math.floor(this.shown));
     const who = this.stage === 'reply' || this.stage === 'line' || this.stage === 'choose' ? this.who : '';
-    const full = '“' + this.text + '”', SL = wrapLines(full, 1100, 24, SERIF), up = this.stage === 'crash' ? 0 : (SL.length - 1) * 30;   // grow the band upward so extra lines stay on screen
+    const full = '“' + this.text + '”', SL = wrapLines(full, BIG ? 1220 : 1100, 24, SERIF), lh = BIG ? 38 : 30, up = this.stage === 'crash' ? 0 : (SL.length - 1) * lh + (BIG ? 14 : 0);   // grow the band upward so extra lines stay on screen
     g.fillStyle = 'rgba(0,0,0,.72)'; g.fillRect(0, 646 - up, W, 74 + up);
-    if (this.stage !== 'crash') { txt(who, 640, 670 - up, 15, '#f2d48a', 'center', UI, 'bold'); let rem = shown.length + 1; SL.forEach((l, i) => { if (rem > 0) txt(l.slice(0, rem), 640, 700 - up + i * 30, 24, '#f4f0e0', 'center', SERIF); rem -= l.length + 1; }); }
+    if (this.stage !== 'crash') { txt(who, 640, (BIG ? 674 : 670) - up, 15, '#f2d48a', 'center', UI, 'bold'); let rem = shown.length + 1; SL.forEach((l, i) => { if (rem > 0) txt(l.slice(0, rem), 640, (BIG ? 708 : 700) - up + i * lh, 24, '#f4f0e0', 'center', SERIF); rem -= l.length + 1; }); }
     else { txt('— a window explodes inward —', 640, 690, 26, '#f4f0e0', 'center', SERIF); }
     if (this.stage === 'crash') { g.fillStyle = `rgba(255,255,255,${Math.max(0, .8 - this.ct * 3)})`; g.fillRect(0, 0, W, H); }
     // options
     if (this.stage === 'choose') {
       const o = this.opts();
       o.forEach((op, i) => {
-        const y = 318 + i * 56, sel = this.sel === i;
-        rr(748, y - 30, 500, 50, 6, sel ? 'rgba(10,20,14,.9)' : 'rgba(5,8,8,.62)', sel ? '#f2d48a' : null, 2);
-        g.fillStyle = op.col; circ(776, y - 5, 16); txt(op.k, 776, y + 1, 18, '#0a0a0a', 'center', UI, 'bold');
-        para(op.t, 804, y - 8, 430, 20, 16, sel ? '#fff' : '#e6e6dc', 'left', SERIF);
+        const y = OPT.y + i * OPT.step, sel = this.sel === i, x = OPT.x, two = BIG && wrapLines(op.t, OPT.w - 70, 16, SERIF).length > 1;
+        rr(x, y - OPT.up, OPT.w, OPT.h, 6, sel ? 'rgba(10,20,14,.9)' : 'rgba(5,8,8,.62)', sel ? '#f2d48a' : null, 2);
+        g.fillStyle = op.col; circ(x + 28, y - (BIG ? 0 : 5), BIG ? 20 : 16); txt(op.k, x + 28, y + (BIG ? 10 : 1), 18, '#0a0a0a', 'center', UI, 'bold');
+        para(op.t, x + 56, BIG ? y + (two ? -7 : 9) : y - 8, OPT.w - 70, OPT.lh, 16, sel ? '#fff' : '#e6e6dc', 'left', SERIF);
       });
       if (!TOUCH) txt('click or press A · X · Y · B', 748, 318 + o.length * 56 + 6, 13, '#8a9a92', 'left');
     }
@@ -1192,30 +1212,40 @@ SC.combat = {
     // turn order
     const order = CB.units.filter(x => x.alive && x.team !== 'c'); const bx = W / 2 - order.length * 36;
     g.strokeStyle = 'rgba(120,160,200,.4)'; g.beginPath(); g.moveTo(bx - 90, 54); g.lineTo(bx + order.length * 72 + 20, 54); g.stroke();
-    order.forEach((o, i) => { const x = bx + i * 72; portrait(x, 20, 48, o.look, o === u && CB.turn === 'player' ? '#f2d48a' : o.team === 'p' ? '#58a8e8' : '#e8504a'); txt(o.short, x + 24, 84, 11, '#c9d3cd', 'center', UI, 'bold'); });
-    txt(CB.turn === 'player' ? `YOUR TURN · ROUND ${CB.turnNo}` + (TOUCH ? '' : ' · RIGHT-CLICK or WASD/QEZX to move') : 'ENEMY TURN', W / 2, 106, 14, CB.turn === 'player' ? '#9ee6b4' : '#ff8a7a', 'center', UI, 'bold');
+    order.forEach((o, i) => { const x = bx + i * 72; portrait(x, 20, 48, o.look, o === u && CB.turn === 'player' ? '#f2d48a' : o.team === 'p' ? '#58a8e8' : '#e8504a'); txt(o.short, x + 24, BIG ? 90 : 84, 11, '#c9d3cd', 'center', UI, 'bold'); });
+    if (BIG) rr(W / 2 - 150, 95, 300, 32, 6, 'rgba(8,12,12,.82)');
+    txt(CB.turn === 'player' ? `YOUR TURN · ROUND ${CB.turnNo}` + (TOUCH ? '' : ' · RIGHT-CLICK or WASD/QEZX to move') : 'ENEMY TURN', W / 2, BIG ? 118 : 106, 14, CB.turn === 'player' ? '#9ee6b4' : '#ff8a7a', 'center', UI, 'bold');
     // objective
-    rr(1010, 20, 246, 84, 6, 'rgba(8,12,12,.82)', 'rgba(140,200,170,.3)'); txt('OBJECTIVE:', 1026, 44, 13, '#f2d48a', 'left', UI, 'bold');
-    txt('• Neutralize the ambush', 1026, 66, 15, '#e7eee9', 'left', SERIF); txt('• Protect Leila', 1026, 88, 15, '#e7eee9', 'left', SERIF);
+    if (BIG) { rr(938, 14, 328, 112, 8, 'rgba(8,12,12,.86)', 'rgba(140,200,170,.3)'); txt('OBJECTIVE:', 954, 44, 13, '#f2d48a', 'left', UI, 'bold'); txt('• Neutralize the ambush', 954, 78, 15, '#e7eee9', 'left', SERIF); txt('• Protect Leila', 954, 110, 15, '#e7eee9', 'left', SERIF); }
+    else { rr(1010, 20, 246, 84, 6, 'rgba(8,12,12,.82)', 'rgba(140,200,170,.3)'); txt('OBJECTIVE:', 1026, 44, 13, '#f2d48a', 'left', UI, 'bold');
+    txt('• Neutralize the ambush', 1026, 66, 15, '#e7eee9', 'left', SERIF); txt('• Protect Leila', 1026, 88, 15, '#e7eee9', 'left', SERIF); }
     // flank caution
     const mm = CB.units[0]; if (mm.alive && alive('e').some(e => los(e.x, e.y, mm.x, mm.y) && !coverAt(mm.x, mm.y))) txt('[!] CAUTION: EXPOSED', 24, 44, 16, '#ff8a7a', 'left', UI, 'bold');
     // log
-    CB.log.forEach((l, i) => { g.globalAlpha = 1 - i * .15; txt(l.s, 24, 70 + i * 19, 13, l.col, 'left', UI); }); g.globalAlpha = 1;
+    CB.log.forEach((l, i) => { g.globalAlpha = 1 - i * .15; txt(l.s, 24, BIG ? 150 + i * 27 : 70 + i * 19, 13, l.col, 'left', UI); }); g.globalAlpha = 1;
     // portrait card
+    if (BIG) {
+      rr(16, 556, 434, 152, 8, 'rgba(8,12,12,.9)', 'rgba(140,200,170,.3)');
+      portrait(28, 586, 92, u.look, u.team === 'p' ? '#f2d48a' : '#e8504a'); txt(u.name, 136, 592, 18, '#f2f2e8', 'left', UI, 'bold');
+      g.fillStyle = '#1c2228'; g.fillRect(136, 606, 296, 12); g.fillStyle = '#58b8e8'; g.fillRect(136, 606, 296 * u.hp / u.max, 12); txt(`${u.hp}/${u.max} HP`, 136, 646, 14, '#c9d3cd', 'left', UI);
+      txt('AP', 260, 646, 13, '#8a9a92', 'left', UI, 'bold'); for (let i = 0; i < u.maxAp; i++) rr(298 + i * 34, 630, 28, 16, 3, i < u.ap ? '#f2d48a' : '#2a3036');
+      txt(`${u.wpn}  ${u.ammo}/${u.mag}`, 136, 690, 13, u.ammo === 0 ? '#ff8a7a' : '#c9d3cd', 'left', UI);
+    } else {
     rr(20, 590, 360, 112, 6, 'rgba(8,12,12,.88)', 'rgba(140,200,170,.3)');
     portrait(32, 602, 88, u.look, u.team === 'p' ? '#f2d48a' : '#e8504a'); txt(u.name, 134, 626, 18, '#f2f2e8', 'left', UI, 'bold');
     g.fillStyle = '#1c2228'; g.fillRect(134, 636, 220, 10); g.fillStyle = '#58b8e8'; g.fillRect(134, 636, 220 * u.hp / u.max, 10); txt(`${u.hp}/${u.max} HP`, 134, 664, 14, '#c9d3cd', 'left', UI);
     txt('AP', 134, 686, 13, '#8a9a92', 'left', UI, 'bold'); for (let i = 0; i < u.maxAp; i++) { rr(158 + i * 26, 675, 20, 12, 2, i < u.ap ? '#f2d48a' : '#2a3036'); }
     txt(`${u.wpn}  ${u.ammo}/${u.mag}`, 250, 686, 13, u.ammo === 0 ? '#ff8a7a' : '#c9d3cd', 'left', UI);
+    }
     // action buttons
     const btns = [['R', 'RELOAD'], ['F', 'FIRE'], ['V', 'OVERWATCH'], ['C', 'USE COVER'], ['TAB', 'SWAP'], ['SPACE', 'END TURN']];
-    this.btns = btns.map((b, i) => { const x = 420 + i * 134, y = 650; const hv = mouse.x > x && mouse.x < x + 124 && mouse.y > y && mouse.y < y + 50; rr(x, y, 124, 50, 6, hv ? 'rgba(30,50,40,.95)' : 'rgba(8,12,12,.85)', hv ? '#f2d48a' : 'rgba(140,200,170,.3)'); if (!TOUCH) txt(b[0], x + 62, y + 20, 12, '#f2d48a', 'center', UI, 'bold'); txt(b[1], x + 62, y + (TOUCH ? 30 : 39), 14, '#e7eee9', 'center', UI, 'bold'); return { x, y, k: b[0] }; });
+    this.btns = btns.map((b, i) => { const w = BIG ? 260 : 124, h = BIG ? 70 : 50, x = BIG ? 464 + (i % 3) * 270 : 420 + i * 134, y = BIG ? 556 + Math.floor(i / 3) * 80 : 650; const hv = mouse.x > x && mouse.x < x + w && mouse.y > y && mouse.y < y + h; rr(x, y, w, h, 6, hv ? 'rgba(30,50,40,.95)' : 'rgba(8,12,12,.85)', hv ? '#f2d48a' : 'rgba(140,200,170,.3)'); if (!TOUCH) txt(b[0], x + 62, y + 20, 12, '#f2d48a', 'center', UI, 'bold'); txt(b[1], x + w / 2, y + (BIG ? 43 : TOUCH ? 30 : 39), 14, '#e7eee9', 'center', UI, 'bold'); return { x, y, w, h, k: b[0] }; });
     // hover info
     const h = CB.hoverUnit;
     if (h && h.team === 'e' && u.alive && CB.turn === 'player') {
       const vis = los(u.x, u.y, h.x, h.y), c = hitChance(u, h), px = sx(h.rx + .5, h.ry + .5), py = sy(h.rx + .5, h.ry + .5) - 112;
       const s = vis ? `${c}% HIT CHANCE — ${h.short} [HP ${h.hp}/${h.max}]` + (coverAt(h.x, h.y) ? ' (IN COVER)' : '') : `${h.short} — NO LINE OF SIGHT`;
-      g.font = `14px ${UI}`; const w = g.measureText(s).width + 20; rr(px - w / 2, py - 10, w, 26, 4, 'rgba(20,6,6,.92)', vis ? '#ff5a4a' : '#6a6a6a'); txt(s, px, py + 8, 14, vis ? '#ff8a7a' : '#8a8a8a', 'center', UI, 'bold');
+      g.font = `bold ${fz(14)}px ${UI}`; const w = g.measureText(s).width + 20; rr(px - w / 2, py - (BIG ? 16 : 10), w, BIG ? 36 : 26, 4, 'rgba(20,6,6,.92)', vis ? '#ff5a4a' : '#6a6a6a'); txt(s, px, py + 8, 14, vis ? '#ff8a7a' : '#8a8a8a', 'center', UI, 'bold');
       if (vis) { g.strokeStyle = '#ff5a4a'; g.lineWidth = 2; const cx = mouse.x, cy = mouse.y; g.beginPath(); g.arc(cx, cy, 14, 0, 7); g.moveTo(cx - 20, cy); g.lineTo(cx + 20, cy); g.moveTo(cx, cy - 20); g.lineTo(cx, cy + 20); g.stroke(); }
     }
   },
@@ -1226,7 +1256,7 @@ SC.combat = {
   },
   click(x, y) {
     if (CB.over) return;
-    if (this.btns) for (const b of this.btns) if (x > b.x && x < b.x + 124 && y > b.y && y < b.y + 50) { this.key(b.k === 'SPACE' ? ' ' : b.k === 'TAB' ? 'Tab' : b.k.toLowerCase()); return; }
+    if (this.btns) for (const b of this.btns) if (x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) { this.key(b.k === 'SPACE' ? ' ' : b.k === 'TAB' ? 'Tab' : b.k.toLowerCase()); return; }
     if (CB.busy || CB.turn !== 'player') return;
     const h = CB.hoverUnit;
     if (h) { if (h.team === 'e') { playerShoot(h); return; } if (h.team === 'p' && h.alive) { CB.sel = CB.units.indexOf(h); snd.select(); recalcReach(); return; } }
@@ -1423,16 +1453,25 @@ SC.chase = {
   hud() {
     const P = CH.p, E = CH.e, gap = Math.round((E.d - P.d) / 10);
     const bar = (x, y, w, f, col) => { g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(x, y, w, 12); g.fillStyle = col; g.fillRect(x + 1, y + 1, (w - 2) * clamp(f, 0, 1), 10); g.strokeStyle = 'rgba(255,255,255,.4)'; g.strokeRect(x, y, w, 12); };
-    txt('DET. MARLOWE\'S COUPE', 560, 36, 17, '#e7eee9', 'right', UI, 'bold'); txt('VS', 640, 36, 15, '#8a9a92', 'center', UI); txt(`TARGET VEHICLE: ${Math.max(0, gap)}m`, 720, 36, 17, '#e7eee9', 'left', UI, 'bold');
+    txt('DET. MARLOWE\'S COUPE', 560, 36, 17, '#e7eee9', 'right', UI, 'bold'); txt('VS', 640, 36, 15, '#8a9a92', 'center', UI); txt(`${BIG ? 'TARGET' : 'TARGET VEHICLE'}: ${Math.max(0, gap)}m`, 720, 36, 17, '#e7eee9', 'left', UI, 'bold');
     bar(360, 44, 200, P.hp / 100, '#58a8e8'); bar(720, 44, 200, E.hp / 100, '#e8504a');
-    txt(`${Math.round(P.hp)}% DURABILITY`, 560, 74, 13, '#9fb0a8', 'right', UI); txt(`${Math.max(0, Math.round(E.hp))}% HEALTH`, 720, 74, 13, '#9fb0a8', 'left', UI);
+    txt(`${Math.round(P.hp)}% DURABILITY`, 560, BIG ? 80 : 74, 13, '#9fb0a8', 'right', UI); txt(`${Math.max(0, Math.round(E.hp))}% HEALTH`, 720, BIG ? 80 : 74, 13, '#9fb0a8', 'left', UI);
+    if (BIG) { rr(930, 14, 336, 128, 8, 'rgba(8,12,12,.86)', 'rgba(140,200,170,.3)'); txt('OBJECTIVE:', 946, 42, 13, '#f2d48a', 'left', UI, 'bold'); txt('Disable the getaway car', 946, 76, 16, '#e7eee9', 'left', SERIF); txt('before the bridge', 946, 106, 16, '#e7eee9', 'left', SERIF); bar(946, 120, 304, E.d / CH.bridgeD, '#e8c84a'); }
+    else {
     rr(1000, 20, 256, 96, 6, 'rgba(8,12,12,.82)', 'rgba(140,200,170,.3)'); txt('OBJECTIVE:', 1016, 44, 13, '#f2d48a', 'left', UI, 'bold'); txt('Disable the getaway car', 1016, 66, 16, '#e7eee9', 'left', SERIF); txt('before the bridge', 1016, 86, 16, '#e7eee9', 'left', SERIF);
     bar(1016, 96, 224, E.d / CH.bridgeD, '#e8c84a');
     txt('🌉', 1226, 90, 12, '#e8c84a', 'right');
+    }
     // dash
+    if (BIG) {
+      rr(16, 530, 370, 178, 8, 'rgba(8,12,12,.86)', 'rgba(140,200,170,.3)');
+      txt(`SPEED: ${Math.round(P.v * .13)} MPH`, 32, 568, 18, '#e7eee9', 'left', UI, 'bold'); txt(`GEAR: ${clamp(Math.ceil(P.v / 130), 1, 5)}`, 32, 606, 16, '#c9d3cd', 'left', UI); txt(`DAMAGE: ${Math.round(100 - P.hp)}%`, 180, 606, 16, P.hp < 40 ? '#ff8a7a' : '#c9d3cd', 'left', UI);
+      txt('NITRO', 32, 648, 13, '#8ab4e8', 'left', UI, 'bold'); bar(130, 634, 236, P.nitro / 100, '#58a8e8'); txt(CH.reloadT > 0 ? 'RELOADING' : `AMMO ${CH.clip}/6`, 32, 690, 16, CH.reloadT > 0 ? '#ff8a7a' : '#c9d3cd', 'left', UI);
+    } else {
     rr(20, 590, 250, 112, 6, 'rgba(8,12,12,.82)', 'rgba(140,200,170,.3)');
     txt(`SPEED: ${Math.round(P.v * .13)} MPH`, 36, 620, 18, '#e7eee9', 'left', UI, 'bold'); txt(`GEAR: ${clamp(Math.ceil(P.v / 130), 1, 5)}`, 36, 646, 16, '#c9d3cd', 'left', UI); txt(`DAMAGE: ${Math.round(100 - P.hp)}%`, 36, 670, 16, P.hp < 40 ? '#ff8a7a' : '#c9d3cd', 'left', UI);
     txt('NITRO', 160, 646, 12, '#8ab4e8', 'left', UI, 'bold'); bar(160, 652, 94, P.nitro / 100, '#58a8e8'); txt(CH.reloadT > 0 ? 'RELOADING' : `AMMO ${CH.clip}/6`, 160, 684, 13, CH.reloadT > 0 ? '#ff8a7a' : '#c9d3cd', 'left', UI);
+    }
     const keys = [['W/S', 'ACCEL / BRAKE'], ['A/D', 'STEER'], ['SPACE', 'DRIFT'], ['R', 'FIRE SIDEARM'], ['E', 'RAM / PIT'], ['SHIFT', 'NITRO']];
     if (!TOUCH) keys.forEach((k, i) => { txt(`[${k[0]}]`, 1130, 560 + i * 24, 15, '#f2d48a', 'right', UI, 'bold'); txt(k[1], 1138, 560 + i * 24, 15, '#e7eee9', 'left', UI); });
     if (CH.msgT > 0) { g.globalAlpha = clamp(CH.msgT, 0, 1); g.save(); g.shadowColor = '#000'; g.shadowBlur = 8; txt(CH.msg, 640, 300, 44, CH.msgCol, 'center', UI, 'bold'); g.restore(); g.globalAlpha = 1; }
@@ -1473,6 +1512,7 @@ function shade(hex, k) { const n = parseInt(hex.slice(1), 16); const r = clamp(M
    MAIN LOOP / INPUT
    =================================================================== */
 const K = {};
+const MCHIP = BIG ? { x: 1126, y: 152, w: 140, h: 54 } : { x: 1176, y: 124, w: 80, h: 26 };
 let dirTimer = 0; const dirBuf = new Set();
 // 8 directions on screen: W/A/S/D (or arrows) = up/left/down/right, Q/E/Z/X = the four diagonals.
 // Isometric grid axes run diagonally on screen, so each screen direction is converted to grid steps.
@@ -1491,7 +1531,7 @@ function drawCompass(cx, cy, R) {   // ground-plane compass rose; N is the café
   g.fillStyle = '#0b1010'; g.beginPath(); g.arc(cx, cy, 3, 0, 7); g.fill();
   g.restore();
 }
-const ROSE = { x: 92, get y() { return scene && scene.name === 'combat' ? 528 : 640; }, R: 38 };   // bottom-left (above the unit card in combat)
+const ROSE = { x: 92, get y() { return scene && scene.name === 'combat' ? (BIG ? 500 : 528) : 640; }, R: BIG ? 44 : 38 };   // bottom-left (above the unit card in combat)
 function roseHover(mx, my) { return ['cafe', 'combat'].includes(scene.name) && ((mx - ROSE.x) / (ROSE.R * 1.55)) ** 2 + ((my - ROSE.y) / ROSE.R) ** 2 <= 1; }
 function rotHit(mx, my, btn) {   // click the compass rose: left = rotate clockwise, right = counter-clockwise
   if (!roseHover(mx, my)) return false; setRot(ROT + (btn === 2 ? -1 : 1)); return true;
@@ -1512,7 +1552,7 @@ addEventListener('resize', fit); fit();
 function mpos(e) { const r = cv.getBoundingClientRect(); mouse.x = (e.clientX - r.left) * W / r.width; mouse.y = (e.clientY - r.top) * H / r.height; }
 cv.addEventListener('pointermove', mpos);
 cv.addEventListener('pointerdown', e => { try { cv.setPointerCapture(e.pointerId); } catch (_) {} mpos(e); ac(); if (AC && AC.state === 'suspended') AC.resume(); if (MENU.open) { if (e.button === 0) menuClick(mouse.x, mouse.y); return; }
-  if (e.button === 0 && ['combat', 'chase'].includes(scene.name) && mouse.x > 1176 && mouse.x < 1256 && mouse.y > 124 && mouse.y < 150) { MENU.open = true; return; }
+  if (e.button === 0 && ['combat', 'chase'].includes(scene.name) && mouse.x > MCHIP.x && mouse.x < MCHIP.x + MCHIP.w && mouse.y > MCHIP.y && mouse.y < MCHIP.y + MCHIP.h) { MENU.open = true; return; }
   if (rotHit(mouse.x, mouse.y, e.button)) return;
   if (e.button === 0 && scene.name === 'chase' && !CH.over) { MD.on = true; MD.y0 = mouse.y; return; }
   if (e.button === 2) { if (scene.rclick) scene.rclick(mouse.x, mouse.y); } else if (scene.click) scene.click(mouse.x, mouse.y); });
@@ -1542,9 +1582,9 @@ function frame(now) {
   g.restore();
   if (ROTFADE > 0) { g.fillStyle = `rgba(4,7,9,${ROTFADE * .6})`; g.fillRect(0, 0, W, H); ROTFADE = Math.max(0, ROTFADE - dt * 4.5); }
   if (['cafe', 'combat'].includes(scene.name)) { drawCompass(ROSE.x, ROSE.y, ROSE.R); if (roseHover(mouse.x, mouse.y)) { g.save(); g.strokeStyle = '#f2d48a'; g.lineWidth = 2; g.beginPath(); g.ellipse(ROSE.x, ROSE.y, ROSE.R * 1.55, ROSE.R, 0, 0, 7); g.stroke(); g.restore(); txt('CLICK TO ROTATE', ROSE.x, ROSE.y + ROSE.R + 16, 10, '#f2d48a', 'center', UI, 'bold'); } }
-  if (['combat', 'chase'].includes(scene.name)) { rr(1176, 124, 80, 26, 4, 'rgba(8,12,12,.82)', 'rgba(140,200,170,.3)'); txt('≡ MENU', 1216, 142, 13, '#9fb0a8', 'center', UI, 'bold'); }
+  if (['combat', 'chase'].includes(scene.name)) { rr(MCHIP.x, MCHIP.y, MCHIP.w, MCHIP.h, 4, 'rgba(8,12,12,.82)', 'rgba(140,200,170,.3)'); txt('≡ MENU', MCHIP.x + MCHIP.w / 2, MCHIP.y + (BIG ? 35 : 18), 13, '#9fb0a8', 'center', UI, 'bold'); }
   if (MENU.open) drawMenu();
-  if (flashMsg.t > 0) { flashMsg.t -= dt; g.globalAlpha = clamp(flashMsg.t, 0, 1); rr(W / 2 - 170, 126, 340, 34, 6, 'rgba(8,12,12,.9)', '#f2d48a'); txt(flashMsg.s, W / 2, 149, 15, '#f2d48a', 'center', UI, 'bold'); g.globalAlpha = 1; }
+  if (flashMsg.t > 0) { flashMsg.t -= dt; g.globalAlpha = clamp(flashMsg.t, 0, 1); const tw = BIG ? 480 : 340, ty = BIG ? 188 : 126; rr(W / 2 - tw / 2, ty, tw, BIG ? 48 : 34, 6, 'rgba(8,12,12,.9)', '#f2d48a'); txt(flashMsg.s, W / 2, ty + (BIG ? 33 : 23), 15, '#f2d48a', 'center', UI, 'bold'); g.globalAlpha = 1; }
   requestAnimationFrame(frame);
 }
 go('title');
