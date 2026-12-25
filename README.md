@@ -121,3 +121,7 @@ The file is one `<script>` of roughly 1,500 lines, organised in labelled section
 - New props: add to `BASE_PROPS` (`blk` blocks movement, `tall` blocks line of sight) and a `case` in `drawProp`. If a person can sit on or behind it, split it into parts and give each its own sort depth like the chair/couch/booth.
 - New people: add a `LOOKS` entry and an entity in the scene's `draw()` with `z: dep(x, y)` (seated: exactly the seat's tile centre).
 - Renaming the café: change `BRAND`.
+
+## License
+
+The code is released under the [MIT License](LICENSE). The images in `concept_art/` are reference material and are not covered by that license.
